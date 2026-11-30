@@ -65,6 +65,15 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('123');
   });
 
+  it('pastes an amount unrounded when fractions are hidden', async () => {
+    const user = userEvent.setup();
+    const { input, press } = setup({ hideFraction: 'true' });
+    press('123');
+    input.select();
+    await user.paste('12.5');
+    expect(input).toHaveValue('12.5');
+  });
+
   it('keeps a JPY result in whole units when entry continues after equals', () => {
     const { input, press } = setup({ defaultCurrencyCode: 'JPY' });
     press('123=4');

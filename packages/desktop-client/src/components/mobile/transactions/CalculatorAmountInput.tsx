@@ -232,7 +232,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     const to = input.selectionEnd ?? from;
     const pasted = e.clipboardData.getData('text').trim();
     const number = findNumber(text, from, to);
+    // With fractions hidden, amounts are typed as they are, so a pasted
+    // amount goes in as it is too instead of being rounded to whole units.
     const amount =
+      autoDecimals &&
       number.start === from &&
       number.end === to &&
       !number.isFactor &&
