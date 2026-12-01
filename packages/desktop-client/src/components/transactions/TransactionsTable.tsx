@@ -2882,6 +2882,11 @@ function TransactionTableInner({
     props.balances,
   );
 
+  // Made once here rather than per row in renderRow, so rows that didn't
+  // change still skip rendering.
+  const { onEdit: onEditCell } = tableNavigator;
+  const onDatePicked = useCallback(() => onEditCell(null), [onEditCell]);
+
   const renderRow: TableProps<TransactionEntity>['renderItem'] = ({
     item,
     index,
@@ -2968,7 +2973,7 @@ function TransactionTableInner({
       <Transaction
         allTransactions={props.transactions}
         transactionMap={props.transactionMap}
-        onDatePicked={() => tableNavigator.onEdit(null)}
+        onDatePicked={onDatePicked}
         editing={editing}
         transaction={trans}
         transferAccountsByTransaction={props.transferAccountsByTransaction}
