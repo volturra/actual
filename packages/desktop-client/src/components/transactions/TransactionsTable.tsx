@@ -996,6 +996,7 @@ function PayeeIcons({
 }
 
 type TransactionProps = {
+  onDatePicked?: () => void;
   allTransactions?: TransactionEntity[];
   transactionMap?: Map<TransactionEntity['id'], TransactionEntity>;
   transaction: TransactionEntity;
@@ -1080,6 +1081,7 @@ function nextTransferDateSync(id: TransactionEntity['id']) {
 }
 
 const Transaction = memo(function Transaction({
+  onDatePicked,
   allTransactions,
   transactionMap,
   transaction: originalTransaction,
@@ -1594,6 +1596,7 @@ const Transaction = memo(function Transaction({
                 clearOnBlur
                 onUpdate={onUpdate}
                 onSelect={onSave}
+                onCalendarSelect={onDatePicked}
                 transferDateSyncChecked={syncTransferDate}
                 onTransferDateSyncChange={
                   transaction.transfer_id ||
@@ -2965,6 +2968,7 @@ function TransactionTableInner({
       <Transaction
         allTransactions={props.transactions}
         transactionMap={props.transactionMap}
+        onDatePicked={() => tableNavigator.onEdit(null)}
         editing={editing}
         transaction={trans}
         transferAccountsByTransaction={props.transferAccountsByTransaction}
