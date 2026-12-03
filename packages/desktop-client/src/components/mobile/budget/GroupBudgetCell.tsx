@@ -2,9 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
-import { Text } from '@actual-app/components/text';
 import type { CategoryGroupEntity } from '@actual-app/core/types/models';
-import { AutoTextSize } from 'auto-text-size';
 
 import type { CategoryMonthProps } from '#components/budget';
 import { makeAmountGrey } from '#components/budget/util';
@@ -17,6 +15,8 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import type { Binding } from '#spreadsheet';
+
+import { AmountAutoTextSize } from './AmountAutoTextSize';
 
 type GroupBudgetCellProps = {
   binding: Binding<'envelope-budget' | 'tracking-budget', 'group-budget'>;
@@ -104,9 +104,7 @@ export function GroupBudgetCell({
           }
         >
           <PrivacyFilter>
-            <AutoTextSize
-              key={value}
-              as={Text}
+            <AmountAutoTextSize
               minFontSizePx={6}
               maxFontSizePx={12}
               mode="oneline"
@@ -119,7 +117,7 @@ export function GroupBudgetCell({
               }}
             >
               {format(value, type)}
-            </AutoTextSize>
+            </AmountAutoTextSize>
           </PrivacyFilter>
         </Button>
       )}
