@@ -2,6 +2,7 @@
 import type { Query } from '@actual-app/core/shared/query';
 import type {
   AccountEntity,
+  AccountGroupEntity,
   CategoryEntity,
   CustomReportTagScope,
   PayeeEntity,
@@ -50,12 +51,19 @@ export function calculateHasWarning(
   {
     categories,
     accounts,
+    accountGroups,
     payees,
     tags,
     tagScope,
   }: {
     categories: CategoryEntity[];
     accounts: AccountEntity[];
+    /**
+     * `undefined` while the account groups are still loading. Account group
+     * conditions aren't checked then, so they aren't reported missing before
+     * the groups arrive.
+     */
+    accountGroups?: AccountGroupEntity[];
     payees: PayeeEntity[];
     /**
      * `undefined` while the tags are still loading. The tag scope check is
@@ -69,6 +77,9 @@ export function calculateHasWarning(
   const categoryIds = new Set(categories.map(({ id }) => id));
   const payeeIds = new Set(payees.map(({ id }) => id));
   const accountIds = new Set(accounts.map(({ id }) => id));
+  const accountGroupIds = accountGroups
+    ? new Set(accountGroups.map(({ id }) => id))
+    : undefined;
 
   if (tags && tagScope?.mode === 'selected') {
     const tagIds = new Set(tags.filter(tag => !tag.hidden).map(({ id }) => id));
@@ -106,6 +117,21 @@ export function calculateHasWarning(
         }
 
         if (!accountIds.has(value)) {
+          return true;
+        }
+        break;
+      case 'account_group':
+        if (!accountGroupIds) {
+          break;
+        }
+        if (isMultiCondition) {
+          if (value.find(val => !accountGroupIds.has(val))) {
+            return true;
+          }
+          break;
+        }
+
+        if (!accountGroupIds.has(value)) {
           return true;
         }
         break;

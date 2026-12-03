@@ -54,6 +54,7 @@ import { createGroupedSpreadsheet } from '#components/reports/spreadsheets/group
 import { normalizeTagScope } from '#components/reports/tagScope';
 import { useReport } from '#components/reports/useReport';
 import { calculateHasWarning, fromDateRepr } from '#components/reports/util';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -500,6 +501,8 @@ function CustomReportInner({
   const sortByOp: sortByOpType = sortBy || 'desc';
   const { data: payees = [] } = usePayees();
   const { data: accounts = [] } = useAccounts();
+  const { data: accountGroups = [], isPending: isAccountGroupsPending } =
+    useAccountGroups();
 
   const hasWarning = calculateHasWarning(conditions, {
     categories: categories.list,
@@ -507,6 +510,7 @@ function CustomReportInner({
     accounts,
     tags: isTagsPending ? undefined : tags,
     tagScope: groupBy === 'Tag' ? tagScope : undefined,
+    accountGroups: isAccountGroupsPending ? undefined : accountGroups,
   });
 
   useEffect(() => {

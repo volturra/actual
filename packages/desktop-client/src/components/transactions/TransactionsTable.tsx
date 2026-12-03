@@ -996,6 +996,7 @@ function PayeeIcons({
 }
 
 type TransactionProps = {
+  onDatePicked?: () => void;
   allTransactions?: TransactionEntity[];
   transactionMap?: Map<TransactionEntity['id'], TransactionEntity>;
   transaction: TransactionEntity;
@@ -1080,6 +1081,7 @@ function nextTransferDateSync(id: TransactionEntity['id']) {
 }
 
 const Transaction = memo(function Transaction({
+  onDatePicked,
   allTransactions,
   transactionMap,
   transaction: originalTransaction,
@@ -1594,6 +1596,7 @@ const Transaction = memo(function Transaction({
                 clearOnBlur
                 onUpdate={onUpdate}
                 onSelect={onSave}
+                onCalendarSelect={onDatePicked}
                 transferDateSyncChecked={syncTransferDate}
                 onTransferDateSyncChange={
                   transaction.transfer_id ||
@@ -2879,6 +2882,11 @@ function TransactionTableInner({
     props.balances,
   );
 
+  // Made once here rather than per row in renderRow, so rows that didn't
+  // change still skip rendering.
+  const { onEdit: onEditCell } = tableNavigator;
+  const onDatePicked = useCallback(() => onEditCell(null), [onEditCell]);
+
   const renderRow: TableProps<TransactionEntity>['renderItem'] = ({
     item,
     index,
@@ -2965,6 +2973,7 @@ function TransactionTableInner({
       <Transaction
         allTransactions={props.transactions}
         transactionMap={props.transactionMap}
+        onDatePicked={onDatePicked}
         editing={editing}
         transaction={trans}
         transferAccountsByTransaction={props.transferAccountsByTransaction}
@@ -3884,19 +3893,21 @@ export const TransactionTable = forwardRef(
             );
           }
 
-          const newTrans = latestState.current.newTransactions;
           // Future refactor: we shouldn't need to iterate through the entire
           // transaction list to ungroup, just the new transactions.
-          setNewTransactions(
-            ungroupTransactions(
-              updateTransaction(newTrans, groupedTransaction).data,
-            ),
+          setNewTransactions(newTrans =>
+            // The form may have been cancelled while rules were running
+            newTrans.some(t => t.id === groupedTransaction.id)
+              ? ungroupTransactions(
+                  updateTransaction(newTrans, groupedTransaction).data,
+                )
+              : newTrans,
           );
         } else {
           onSaveProp(groupedTransaction);
         }
       },
-      [latestState, onSaveProp, onApplyRulesProp],
+      [onSaveProp, onApplyRulesProp],
     );
 
     const onDelete = useCallback(
@@ -4072,19 +4083,28 @@ export const TransactionTable = forwardRef(
           return;
         }
 
-        const remainingAmount =
-          parentTransaction.amount -
-          siblingTransactions.reduce((acc, t) => acc + t.amount, 0);
+        const siblingTotal = siblingTransactions.reduce(
+          (acc, t) => acc + t.amount,
+          0,
+        );
+        const remainingAmount = parentTransaction.amount - siblingTotal;
+
+        // Children that cancel out can't be scaled proportionally, so spread
+        // the remainder evenly across all of them instead.
+        const evenTransactions =
+          emptyTransactions.length === 0 && siblingTotal === 0
+            ? siblingTransactions
+            : emptyTransactions;
 
         let amounts: number[] = [];
-        if (emptyTransactions.length > 0) {
+        if (evenTransactions.length > 0) {
           const amountPerTransaction = Math.floor(
-            remainingAmount / emptyTransactions.length,
+            remainingAmount / evenTransactions.length,
           );
           let remainingCents =
-            remainingAmount - amountPerTransaction * emptyTransactions.length;
+            remainingAmount - amountPerTransaction * evenTransactions.length;
 
-          amounts = new Array(emptyTransactions.length).fill(
+          amounts = new Array(evenTransactions.length).fill(
             amountPerTransaction,
           );
 
@@ -4104,20 +4124,13 @@ export const TransactionTable = forwardRef(
           for (const [
             transactionIndex,
             transaction,
-          ] of emptyTransactions.entries()) {
+          ] of evenTransactions.entries()) {
             await onSave({
               ...transaction,
-              amount: amounts[transactionIndex],
+              amount: transaction.amount + amounts[transactionIndex],
             });
           }
-        } else if (
-          emptyTransactions.length === 0 &&
-          siblingTransactions.length > 0
-        ) {
-          const siblingTotal = siblingTransactions.reduce(
-            (acc, t) => acc + t.amount,
-            0,
-          );
+        } else if (siblingTransactions.length > 0) {
           const siblingProportions = siblingTransactions.map(
             t => t.amount / siblingTotal,
           );
