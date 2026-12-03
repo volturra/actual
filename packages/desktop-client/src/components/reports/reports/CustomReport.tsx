@@ -501,7 +501,8 @@ function CustomReportInner({
   const sortByOp: sortByOpType = sortBy || 'desc';
   const { data: payees = [] } = usePayees();
   const { data: accounts = [] } = useAccounts();
-  const { data: accountGroups = [] } = useAccountGroups();
+  const { data: accountGroups = [], isPending: isAccountGroupsPending } =
+    useAccountGroups();
 
   const hasWarning = calculateHasWarning(conditions, {
     categories: categories.list,
@@ -509,7 +510,7 @@ function CustomReportInner({
     accounts,
     tags: isTagsPending ? undefined : tags,
     tagScope: groupBy === 'Tag' ? tagScope : undefined,
-    accountGroups,
+    accountGroups: isAccountGroupsPending ? undefined : accountGroups,
   });
 
   useEffect(() => {

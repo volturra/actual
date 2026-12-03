@@ -79,6 +79,15 @@ describe('calculateHasWarning account groups', () => {
     ).toBe(false);
   });
 
+  it('does not warn about account groups while they are loading', () => {
+    expect(
+      calculateHasWarning(
+        [{ field: 'account_group', op: 'is', value: 'savings-id' }],
+        { ...entities, accountGroups: undefined },
+      ),
+    ).toBe(false);
+  });
+
   it('warns when a condition references a deleted account group', () => {
     expect(
       calculateHasWarning(

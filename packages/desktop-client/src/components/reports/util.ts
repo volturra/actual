@@ -51,13 +51,18 @@ export function calculateHasWarning(
   {
     categories,
     accounts,
-    accountGroups = [],
+    accountGroups,
     payees,
     tags,
     tagScope,
   }: {
     categories: CategoryEntity[];
     accounts: AccountEntity[];
+    /**
+     * `undefined` while the account groups are still loading. Account group
+     * conditions aren't checked then, so they aren't reported missing before
+     * the groups arrive.
+     */
     accountGroups?: AccountGroupEntity[];
     payees: PayeeEntity[];
     /**
@@ -72,7 +77,9 @@ export function calculateHasWarning(
   const categoryIds = new Set(categories.map(({ id }) => id));
   const payeeIds = new Set(payees.map(({ id }) => id));
   const accountIds = new Set(accounts.map(({ id }) => id));
-  const accountGroupIds = new Set(accountGroups.map(({ id }) => id));
+  const accountGroupIds = accountGroups
+    ? new Set(accountGroups.map(({ id }) => id))
+    : undefined;
 
   if (tags && tagScope?.mode === 'selected') {
     const tagIds = new Set(tags.filter(tag => !tag.hidden).map(({ id }) => id));
@@ -114,6 +121,9 @@ export function calculateHasWarning(
         }
         break;
       case 'account_group':
+        if (!accountGroupIds) {
+          break;
+        }
         if (isMultiCondition) {
           if (value.find(val => !accountGroupIds.has(val))) {
             return true;

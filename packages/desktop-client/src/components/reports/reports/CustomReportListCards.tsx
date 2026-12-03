@@ -77,7 +77,8 @@ function CustomReportListCardsInner({
 
   const { data: payees = [] } = usePayees();
   const { data: accounts = [] } = useAccounts();
-  const { data: accountGroups = [] } = useAccountGroups();
+  const { data: accountGroups = [], isPending: isAccountGroupsPending } =
+    useAccountGroups();
   const { data: categories = { list: [], grouped: [] } } = useCategories();
   const { data: tags = [], isPending: isTagsPending } = useTags();
 
@@ -87,7 +88,7 @@ function CustomReportListCardsInner({
     accounts,
     tags: isTagsPending ? undefined : tags,
     tagScope: report.groupBy === 'Tag' ? report.tagScope : undefined,
-    accountGroups,
+    accountGroups: isAccountGroupsPending ? undefined : accountGroups,
   });
 
   const [_firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
