@@ -763,6 +763,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                       {showsTodayReferenceLine && (
                         <ReferenceLine
                           x={todayReferenceDate}
+                          ifOverflow="visible"
                           stroke={theme.reportsBlue}
                           strokeDasharray="4 4"
                           label={{
