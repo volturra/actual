@@ -21,6 +21,9 @@ vi.mock('#hooks/useCategories', () => ({
 vi.mock('#hooks/useAccounts', () => ({
   useAccounts: () => ({ data: accounts }),
 }));
+vi.mock('#hooks/useAccountGroups', () => ({
+  useAccountGroups: () => ({ data: [] }),
+}));
 vi.mock('#hooks/useFormat', () => ({
   useFormat: () => (value: number, type: string) => `${type}:${value}`,
 }));
