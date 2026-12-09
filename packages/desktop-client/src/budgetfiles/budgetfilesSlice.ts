@@ -14,9 +14,21 @@ import { loadGlobalPrefs, loadPrefs } from '#prefs/prefsSlice';
 import { createAppAsyncThunk } from '#redux';
 import { forgetInFlightReportRequests } from '#reports/requestGeneration';
 import { signOut } from '#users/usersSlice';
-import { getDownloadError, getSyncError, getUnsafeZipError } from '#util/error';
+import {
+  getDownloadError,
+  getOpfsUnavailableError,
+  getSyncError,
+  getUnsafeZipError,
+} from '#util/error';
 
 const sliceName = 'budgetfiles';
+
+// For a budget the browser keeps out of reach, with what the browser said
+// when it refused the backend its private file system
+async function describeOpfsUnavailable(budgetName: string) {
+  const info = await send('storage-info').catch(() => null);
+  return getOpfsUnavailableError(budgetName, info?.opfsError);
+}
 
 export const loadBudgets = createAppAsyncThunk(
   `${sliceName}/loadBudgets`,
@@ -71,7 +83,10 @@ export const loadBudget = createAppAsyncThunk(
     if (error) {
       // By the name the user knows the budget by, where the backend got
       // far enough to tell it
-      const message = getSyncError(error, budgetName ?? id);
+      const message =
+        error === 'opfs-unavailable'
+          ? await describeOpfsUnavailable(budgetName ?? id)
+          : getSyncError(error, budgetName ?? id);
       if (error === 'storage-migration-failed') {
         dispatch(
           pushModal({
@@ -147,13 +162,23 @@ export const closeBudgetUI = createAppAsyncThunk(
 type DeleteBudgetPayload = {
   id?: string;
   cloudFileId?: string;
+  // Give up a local copy the browser keeps out of reach
+  shouldAbandonUnreachable?: boolean;
 };
 
 export const deleteBudget = createAppAsyncThunk(
   `${sliceName}/deleteBudget`,
-  async ({ id, cloudFileId }: DeleteBudgetPayload, { dispatch }) => {
-    await send('delete-budget', { id, cloudFileId });
+  async (
+    { id, cloudFileId, shouldAbandonUnreachable }: DeleteBudgetPayload,
+    { dispatch },
+  ) => {
+    const result = await send('delete-budget', {
+      id,
+      cloudFileId,
+      shouldAbandonUnreachable,
+    });
     await dispatch(loadAllFiles());
+    return result;
   },
 );
 
@@ -234,12 +259,20 @@ export const duplicateBudget = createAppAsyncThunk(
         }),
       );
 
-      await send('duplicate-budget', {
-        id,
-        newName,
-        cloudSync,
-        open: loadBudget,
-      });
+      const { error } = await send(
+        'duplicate-budget',
+        { id, newName, cloudSync, open: loadBudget },
+        { catchErrors: true },
+      );
+      if (error) {
+        // Logged whole; the user is told in a sentence
+        console.error('Error duplicating budget:', error);
+        throw new Error(
+          error.code === 'opfs-unavailable'
+            ? await describeOpfsUnavailable(oldName)
+            : t('Failed to duplicate budget file.'),
+        );
+      }
       forgetInFlightReportRequests();
 
       dispatch(closeModal());
@@ -247,11 +280,6 @@ export const duplicateBudget = createAppAsyncThunk(
       if (managePage) {
         await dispatch(loadAllFiles());
       }
-    } catch (error) {
-      console.error('Error duplicating budget:', error);
-      throw error instanceof Error
-        ? error
-        : new Error('Error duplicating budget: ' + String(error));
     } finally {
       dispatch(setAppState({ loadingText: null }));
     }
