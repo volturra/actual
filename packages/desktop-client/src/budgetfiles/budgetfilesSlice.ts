@@ -264,6 +264,8 @@ export const duplicateBudget = createAppAsyncThunk(
         { id, newName, cloudSync, open: loadBudget },
         { catchErrors: true },
       );
+      // The backend may have switched budgets even when it reports an error.
+      forgetInFlightReportRequests();
       if (error) {
         // Logged whole; the user is told in a sentence
         console.error('Error duplicating budget:', error);
@@ -273,7 +275,6 @@ export const duplicateBudget = createAppAsyncThunk(
             : t('Failed to duplicate budget file.'),
         );
       }
-      forgetInFlightReportRequests();
 
       dispatch(closeModal());
 
