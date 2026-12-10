@@ -11,6 +11,11 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import {
+  hapticThresholdCrossed,
+  hapticThresholdDeactivated,
+} from '#util/haptics';
+
 import { ActionableGridListItem } from './ActionableGridListItem';
 
 type DragState = {
@@ -24,6 +29,11 @@ type DragState = {
 // to, so a test can simulate a swipe on a specific row.
 const dragHandlers = new Map<string, (state: DragState) => void>();
 let nextDragId = 0;
+
+vi.mock('#util/haptics', () => ({
+  hapticThresholdCrossed: vi.fn(),
+  hapticThresholdDeactivated: vi.fn(),
+}));
 
 vi.mock('@use-gesture/react', () => ({
   useDrag: (handler: (state: DragState) => void) => {
@@ -211,5 +221,54 @@ describe('ActionableGridListItem', () => {
     scrollTo(1300);
     scrollTo(0);
     expect(getSwipeTransform('Item 0')).toBe('translate3d(0px,0,0)');
+  });
+});
+
+describe('ActionableGridListItem haptics', () => {
+  beforeEach(() => {
+    dragHandlers.clear();
+    vi.mocked(hapticThresholdCrossed).mockClear();
+    vi.mocked(hapticThresholdDeactivated).mockClear();
+  });
+
+  it('gives feedback once per crossing in either direction, but not on release', () => {
+    render(
+      <GridList aria-label="Items">
+        <ActionableGridListItem
+          value={{ id: 'item' }}
+          textValue="Item"
+          actions={<button>Delete</button>}
+        >
+          Item
+        </ActionableGridListItem>
+      </GridList>,
+    );
+    const onDrag = [...dragHandlers.values()][0];
+    function drag(mx: number, first = false, active = true) {
+      void act(() =>
+        onDrag({
+          active,
+          first,
+          movement: [mx, 0],
+          velocity: [0, 0],
+        }),
+      );
+    }
+    drag(0, true);
+    drag(-51);
+    expect(hapticThresholdCrossed).toHaveBeenCalledTimes(1);
+    drag(-80);
+    expect(hapticThresholdCrossed).toHaveBeenCalledTimes(1);
+    expect(hapticThresholdDeactivated).not.toHaveBeenCalled();
+    drag(-40);
+    expect(hapticThresholdDeactivated).toHaveBeenCalledTimes(1);
+    drag(-20);
+    expect(hapticThresholdDeactivated).toHaveBeenCalledTimes(1);
+    expect(hapticThresholdCrossed).toHaveBeenCalledTimes(1);
+    drag(-60);
+    expect(hapticThresholdCrossed).toHaveBeenCalledTimes(2);
+    drag(-40, false, false);
+    expect(hapticThresholdDeactivated).toHaveBeenCalledTimes(1);
+    expect(hapticThresholdCrossed).toHaveBeenCalledTimes(2);
   });
 });

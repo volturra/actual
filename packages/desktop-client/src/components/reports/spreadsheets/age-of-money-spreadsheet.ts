@@ -1,5 +1,5 @@
 import * as monthUtils from '@actual-app/core/shared/months';
-import { q } from '@actual-app/core/shared/query';
+import { escapeAqlString, q } from '@actual-app/core/shared/query';
 import type {
   AgeOfMoneyGranularity,
   RuleConditionEntity,
@@ -461,12 +461,16 @@ function invertAccountOp(
 function accountConditionToTransferAcctAql(
   conditionField: AccountCondition['field'],
   op: AccountCondition['op'],
-  value: AccountCondition['value'],
+  rawValue: AccountCondition['value'],
 ): Record<string, unknown> | null {
   const field =
     conditionField === 'account'
       ? 'payee.transfer_acct'
       : 'payee.transfer_acct.account_group_id';
+  const escape = <T>(v: T) => (typeof v === 'string' ? escapeAqlString(v) : v);
+  const value = Array.isArray(rawValue)
+    ? rawValue.map(escape)
+    : escape(rawValue);
 
   switch (op) {
     case 'is':
