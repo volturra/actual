@@ -46,7 +46,13 @@ export function useMobileAppUrlOpen() {
   // An effect event, so that the listener is attached once and not again
   // every time `navigate` changes, which is on every page change.
   const onUrlOpen = useEffectEvent((url: string) => {
-    if (url.startsWith('file:') || url.startsWith('content:')) {
+    // Android shares files as content:// URLs. Any app can open this
+    // activity directly with a file:// URL, which would read and then delete
+    // a file in the app's own storage, so those are only taken on iOS.
+    if (
+      (url.startsWith('file:') && !Platform.isAndroid) ||
+      url.startsWith('content:')
+    ) {
       void importOpenedFile(url, store, navigate);
       return;
     }
@@ -121,7 +127,7 @@ async function importOpenedFile(
       });
     } finally {
       // iOS hands over a copy made for the app, which nothing else removes.
-      if (url.startsWith('file:')) {
+      if (url.startsWith('file:') && !Platform.isAndroid) {
         void Filesystem.deleteFile({ path: url }).catch(error =>
           console.error('Failed to remove the opened file', error),
         );
