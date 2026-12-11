@@ -61,7 +61,11 @@ import { useResizeObserver } from '#hooks/useResizeObserver';
 import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
-import { getEarliestTransaction, getLatestTransaction } from '#reports';
+import {
+  getEarliestTransaction,
+  getLatestTransaction,
+  makeFiltersFromConditions,
+} from '#reports';
 import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 import { mapField } from '#util/rule';
 
@@ -881,10 +885,9 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     // outside the clicked date range. Fold the report conditions into one
     // composite condition first so the rest can always be "and"'d.
     if (conditionsOp === 'or' && conditions.length > 1) {
-      const { filters: reportQueryFilters } = await send(
-        'make-filters-from-conditions',
-        { conditions },
-      );
+      const { filters: reportQueryFilters } = await makeFiltersFromConditions({
+        conditions,
+      });
 
       const combinedReportCondition = {
         field: 'date',
