@@ -22,8 +22,7 @@ review once it is done.
 Use the PR template (`.github/PULL_REQUEST_TEMPLATE.md`) as the layout and fill
 it in, in English: what changed and why, related issues, and what you tested.
 On this fork you may write the Human Summary too, and the Proof section is
-optional, whatever the template's comments say. Only check a checklist box when
-it is actually true.
+optional, whatever the template's comments say.
 
 ## Do not create GitHub issues
 
