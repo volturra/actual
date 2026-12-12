@@ -27,24 +27,26 @@ export const SidebarCategoryButtons = ({
 }: SidebarCategoryButtonsProps) => {
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
   const notes = useNotes(category.id) || '';
+  const hasTemplates =
+    !!category.goal_def?.length || !!category.cleanup_def?.length;
   const notesPlaceholderShown =
-    !goalsShown &&
-    isGoalTemplatesEnabled &&
-    (!!category.goal_def?.length || !!category.cleanup_def?.length);
+    !goalsShown && isGoalTemplatesEnabled && hasTemplates;
 
   return (
     <>
       <View style={{ flex: 1 }} />
-      {!goalsShown && isGoalTemplatesEnabled && (
-        <View style={{ flexShrink: 0 }}>
-          <CategoryAutomationButton
-            category={category}
-            style={dragging ? { color: 'currentColor' } : undefined}
-            defaultColor={theme.pageTextLight}
-            showPlaceholder={!!notes}
-          />
-        </View>
-      )}
+      {!goalsShown &&
+        isGoalTemplatesEnabled &&
+        (showHoverButtons || notes || hasTemplates) && (
+          <View style={{ flexShrink: 0 }}>
+            <CategoryAutomationButton
+              category={category}
+              style={dragging ? { color: 'currentColor' } : undefined}
+              defaultColor={theme.pageTextLight}
+              showPlaceholder={!!notes}
+            />
+          </View>
+        )}
       <View style={{ flexShrink: 0 }}>
         {(showHoverButtons || notes || notesPlaceholderShown) && (
           <NotesButton
