@@ -25,17 +25,17 @@ export const SidebarCategoryButtons = ({
   goalsShown,
   showHoverButtons,
 }: SidebarCategoryButtonsProps) => {
-  const isGoalTemplatesUIEnabled = useFeatureFlag('goalTemplatesUIEnabled');
+  const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
   const notes = useNotes(category.id) || '';
   const notesPlaceholderShown =
     !goalsShown &&
-    isGoalTemplatesUIEnabled &&
+    isGoalTemplatesEnabled &&
     (!!category.goal_def?.length || !!category.cleanup_def?.length);
 
   return (
     <>
       <View style={{ flex: 1 }} />
-      {!goalsShown && isGoalTemplatesUIEnabled && (
+      {!goalsShown && isGoalTemplatesEnabled && (
         <View style={{ flexShrink: 0 }}>
           <CategoryAutomationButton
             category={category}
