@@ -175,17 +175,25 @@ export function isScheduleOccurrencePosted({
   occurrenceDate: string;
   postedTransactions: PostedScheduleTransaction[];
 }): boolean {
+  // The match window never starts before the 2-day lookback, so skip
+  // computing it (which parses the recurrence) when nothing posted is in it
+  const lookbackStart = monthUtils.subDays(occurrenceDate, 2);
+  const candidates = postedTransactions.filter(
+    tx =>
+      tx.schedule === scheduleId &&
+      tx.date >= lookbackStart &&
+      tx.date <= occurrenceDate,
+  );
+  if (candidates.length === 0) {
+    return false;
+  }
+
   const matchStartDate = getScheduleOccurrenceMatchStartDate(
     schedule,
     occurrenceDate,
   );
 
-  return postedTransactions.some(
-    tx =>
-      tx.schedule === scheduleId &&
-      tx.date >= matchStartDate &&
-      tx.date <= occurrenceDate,
-  );
+  return candidates.some(tx => tx.date >= matchStartDate);
 }
 
 /**
