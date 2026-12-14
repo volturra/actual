@@ -103,7 +103,39 @@ export function getScheduleOccurrenceMatchStartDate(
   if (schedule.posts_transaction) {
     return occurrenceDate;
   }
-  return monthUtils.subDays(occurrenceDate, 2);
+  const lookbackStart = monthUtils.subDays(occurrenceDate, 2);
+
+  // A posted transaction may only cover the occurrence it belongs to. For a
+  // recurring schedule with a prior occurrence inside the 2-day lookback
+  // window (e.g. daily or every-2-days `isapprox`), an unclamped lookback lets
+  // a transaction posted for that previous occurrence mark the current one as
+  // paid, hiding it from the due/missed lists (#8558). Clamp the window to
+  // start after the previous occurrence.
+  if (
+    dateCond &&
+    typeof dateCond.value === 'object' &&
+    dateCond.value !== null
+  ) {
+    try {
+      const previousOccurrences = getOccurrencesBetween(
+        dateCond,
+        lookbackStart,
+        occurrenceDate,
+      );
+      if (previousOccurrences.length > 0) {
+        const previous = previousOccurrences.reduce((latest, day) =>
+          day > latest ? day : latest,
+        );
+        const floor = monthUtils.addDays(previous, 1);
+        if (floor > lookbackStart) {
+          return floor;
+        }
+      }
+    } catch {
+      return lookbackStart;
+    }
+  }
+  return lookbackStart;
 }
 
 export type PostedScheduleTransaction = {
@@ -143,17 +175,25 @@ export function isScheduleOccurrencePosted({
   occurrenceDate: string;
   postedTransactions: PostedScheduleTransaction[];
 }): boolean {
+  // The match window never starts before the 2-day lookback, so skip
+  // computing it (which parses the recurrence) when nothing posted is in it
+  const lookbackStart = monthUtils.subDays(occurrenceDate, 2);
+  const candidates = postedTransactions.filter(
+    tx =>
+      tx.schedule === scheduleId &&
+      tx.date >= lookbackStart &&
+      tx.date <= occurrenceDate,
+  );
+  if (candidates.length === 0) {
+    return false;
+  }
+
   const matchStartDate = getScheduleOccurrenceMatchStartDate(
     schedule,
     occurrenceDate,
   );
 
-  return postedTransactions.some(
-    tx =>
-      tx.schedule === scheduleId &&
-      tx.date >= matchStartDate &&
-      tx.date <= occurrenceDate,
-  );
+  return candidates.some(tx => tx.date >= matchStartDate);
 }
 
 /**
