@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { generateTransaction } from '#mocks';
 import * as db from '#server/db';
 import { q } from '#shared/query';
@@ -10,7 +9,7 @@ const realSetImmediate = setImmediate;
 
 beforeEach(global.emptyDatabase());
 
-function wait(n) {
+function wait(n: number) {
   return new Promise(resolve => setTimeout(resolve, n));
 }
 
@@ -178,7 +177,7 @@ describe('Spreadsheet', () => {
       spreadsheet.createDynamic('foo', 'y', {
         initialValue: 2,
         dependencies: ['x'],
-        run: x => {
+        run: (x: number) => {
           return x * 3;
         },
       });
