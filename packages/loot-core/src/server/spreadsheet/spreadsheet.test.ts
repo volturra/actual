@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { generateTransaction } from '#mocks';
 import * as db from '#server/db';
 import { q } from '#shared/query';
@@ -10,7 +9,7 @@ const realSetImmediate = setImmediate;
 
 beforeEach(global.emptyDatabase());
 
-function wait(n) {
+function wait(n: number) {
   return new Promise(resolve => setTimeout(resolve, n));
 }
 
@@ -178,7 +177,7 @@ describe('Spreadsheet', () => {
       spreadsheet.createDynamic('foo', 'y', {
         initialValue: 2,
         dependencies: ['x'],
-        run: x => {
+        run: (x: number) => {
           return x * 3;
         },
       });
@@ -211,7 +210,7 @@ describe('Spreadsheet', () => {
       );
     }
 
-    const balances = {
+    const balances: Record<string, number> = {
       'account!balance-1': -15832,
       'account!balance-2': 1000,
     };
@@ -258,11 +257,11 @@ describe('Spreadsheet', () => {
       // The run starts by giving way, before any query runs
       await waitUntil(() => spreadsheet.pausedComputation != null);
       const [first, second] = spreadsheet.computeQueue;
-      expect(spreadsheet.pausedComputation.idx).toBe(0);
+      expect(spreadsheet.pausedComputation?.idx).toBe(0);
       expect(spreadsheet.getValue(first)).toBe(null);
 
       await stepOnce(spreadsheet);
-      expect(spreadsheet.pausedComputation.idx).toBe(1);
+      expect(spreadsheet.pausedComputation?.idx).toBe(1);
       expect(spreadsheet.getValue(first)).toBe(balances[first]);
       expect(spreadsheet.getValue(second)).toBe(null);
       expect(onFinish).not.toHaveBeenCalled();
@@ -407,8 +406,10 @@ describe('Spreadsheet', () => {
           );
         }
       });
-      const changes = [];
-      spreadsheet.addEventListener('change', event => changes.push(event));
+      const changes: unknown[] = [];
+      spreadsheet.addEventListener('change', (event: unknown) =>
+        changes.push(event),
+      );
       const onFinish = vi.fn();
       spreadsheet.onFinish(onFinish);
       await waitUntil(() => spreadsheet.pausedComputation != null);
@@ -474,16 +475,20 @@ describe('Spreadsheet', () => {
       });
       const [first, second, third] = spreadsheet.computeQueue;
       // Make the second query reject when it runs
-      Object.assign(spreadsheet.getNode(second).sql.state, {
+      const secondSql = spreadsheet.getNode(second).sql;
+      if (!secondSql) {
+        throw new Error('expected a query cell');
+      }
+      Object.assign(secondSql.state, {
         namedParameters: [{ paramName: 'missing', paramType: 'string' }],
       });
       const onFinish = vi.fn();
       spreadsheet.onFinish(onFinish);
 
       await waitUntil(() => spreadsheet.pausedComputation != null);
-      expect(spreadsheet.pausedComputation.idx).toBe(0);
+      expect(spreadsheet.pausedComputation?.idx).toBe(0);
       await stepOnce(spreadsheet);
-      expect(spreadsheet.pausedComputation.idx).toBe(1);
+      expect(spreadsheet.pausedComputation?.idx).toBe(1);
       await stepOnce(spreadsheet);
       // The failed query gives way too, before the third one runs
       expect(spreadsheet.pausedComputation?.idx).toBe(2);
@@ -491,7 +496,7 @@ describe('Spreadsheet', () => {
 
       await stepOnce(spreadsheet);
       expect(spreadsheet.running).toBe(false);
-      const expected = {
+      const expected: Record<string, number> = {
         'account!balance-1': -15832,
         'account!balance-2': 0,
         'account!balance-3': 0,
@@ -544,7 +549,7 @@ describe('Spreadsheet query cells', () => {
 
   function trackComputed(spreadsheet: Spreadsheet) {
     const computed: string[] = [];
-    spreadsheet.addEventListener('change', ({ names }) => {
+    spreadsheet.addEventListener('change', ({ names }: { names: string[] }) => {
       computed.push(...names);
     });
     return computed;
@@ -728,10 +733,14 @@ describe('Spreadsheet query cells', () => {
     await insertTransactions();
 
     const view = 'v_transactions_internal_alive';
-    const { sql } = await db.first<{ sql: string }>(
+    const row = await db.first<{ sql: string }>(
       'SELECT sql FROM sqlite_master WHERE name = ?',
       [view],
     );
+    if (!row) {
+      throw new Error(`expected the ${view} view`);
+    }
+    const { sql } = row;
     db.execQuery(`DROP VIEW ${view}`);
 
     spreadsheet.createQuery('g', 'balance', sumQuery({ account: '1' }));

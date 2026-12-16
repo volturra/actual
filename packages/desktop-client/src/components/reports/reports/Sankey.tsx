@@ -20,11 +20,13 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
+import type { ObjectExpression } from '@actual-app/core/shared/query';
 import type {
   RuleConditionEntity,
   SankeyWidget,
   TimeFrame,
 } from '@actual-app/core/types/models';
+import { chunk } from 'es-toolkit';
 import { debounce } from 'es-toolkit/compat';
 import type { TFunction } from 'i18next';
 import type { SankeyData } from 'recharts/types/chart/Sankey';
@@ -32,6 +34,7 @@ import type { SankeyData } from 'recharts/types/chart/Sankey';
 import { FormattedList } from '#components/common/FormattedList';
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { SankeyGraph } from '#components/reports/graphs/SankeyGraph';
 import { Header } from '#components/reports/Header';
@@ -50,6 +53,7 @@ import type {
   Graph,
   GraphLayer,
   SankeyNodeDrilldown,
+  SankeyTransactionScope,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import { useReport } from '#components/reports/useReport';
 import { useCategories } from '#hooks/useCategories';
@@ -69,6 +73,171 @@ import {
 import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 import { mapField } from '#util/rule';
 
+function drilldownIds(drilldown: SankeyNodeDrilldown): string[] {
+  return drilldown.ids && drilldown.ids.length > 0
+    ? drilldown.ids
+    : [drilldown.id];
+}
+
+function buildSingleIdCondition(
+  drilldown: SankeyNodeDrilldown,
+): RuleConditionEntity {
+  const field =
+    drilldown.field === 'group' ? 'category_group' : drilldown.field;
+  const ids = drilldownIds(drilldown);
+  return ids.length > 1
+    ? { field, op: 'oneOf', value: ids, type: 'id' }
+    : { field, op: 'is', value: ids[0], type: 'id' };
+}
+
+function buildIdConditions(
+  drilldowns: SankeyNodeDrilldown[],
+  transferPayeeIdsByAccount: Map<string, string[]>,
+): RuleConditionEntity[] {
+  let conditions: RuleConditionEntity[];
+  if (
+    drilldowns.length === 2 &&
+    drilldowns[0].field === 'account' &&
+    drilldowns[1].field === 'account'
+  ) {
+    const [source, target] = drilldowns;
+    const targetPayeeIds = drilldownIds(target).flatMap(
+      id => transferPayeeIdsByAccount.get(id) ?? [],
+    );
+    conditions = [buildSingleIdCondition(source)];
+    if (targetPayeeIds.length > 0) {
+      conditions.push({
+        field: 'payee',
+        op: 'oneOf',
+        value: targetPayeeIds,
+        type: 'id',
+      });
+    }
+  } else if (
+    drilldowns.length === 2 &&
+    drilldowns[0].field === drilldowns[1].field
+  ) {
+    const { field } = drilldowns[0];
+    conditions = [
+      {
+        field: field === 'group' ? 'category_group' : field,
+        op: 'oneOf',
+        value: drilldowns.flatMap(drilldownIds),
+        type: 'id',
+      },
+    ];
+  } else {
+    conditions = drilldowns.map(buildSingleIdCondition);
+  }
+
+  if (!drilldowns.some(drilldown => drilldown.field === 'category')) {
+    const categoryIds = [
+      ...new Set(drilldowns.flatMap(drilldown => drilldown.categoryIds ?? [])),
+    ];
+    if (categoryIds.length > 0) {
+      conditions.push({
+        field: 'category',
+        op: 'oneOf',
+        value: categoryIds,
+        type: 'id',
+      });
+    }
+  }
+  return conditions;
+}
+
+// AQL parenthesizes each $or. Keep each group small so SQLite's left-associative
+// OR chains stay well below its default expression depth limit of 1000.
+function buildGroupedOr(filters: ObjectExpression[]): ObjectExpression {
+  const groupSize = 100;
+  if (filters.length <= groupSize) {
+    return { $or: filters };
+  }
+
+  return buildGroupedOr(
+    chunk(filters, groupSize).map(group => ({ $or: group })),
+  );
+}
+
+export function buildPayeeCategoryPairCondition(
+  pairs: Array<{ payeeId: string; categoryId: string }>,
+  customName: string,
+): RuleConditionEntity {
+  return {
+    field: 'category',
+    op: 'is',
+    value: pairs[0].categoryId,
+    type: 'id',
+    customName,
+    queryFilter: buildGroupedOr(
+      pairs.map(({ payeeId, categoryId }) => ({
+        $and: [{ payee: { $eq: payeeId } }, { category: { $eq: categoryId } }],
+      })),
+    ),
+  };
+}
+
+export function buildTransactionScopeCondition(
+  scopes: SankeyTransactionScope[],
+  customName: string,
+): RuleConditionEntity {
+  return {
+    field: 'category',
+    op: 'is',
+    value: scopes[0].categoryId,
+    type: 'id',
+    customName,
+    queryFilter: buildGroupedOr(
+      scopes.map(({ accountId, categoryId, payeeId }) => ({
+        $and: [
+          { category: { $eq: categoryId } },
+          { payee: { $eq: payeeId } },
+          ...(accountId ? [{ account: { $eq: accountId } }] : []),
+        ],
+      })),
+    ),
+  };
+}
+
+export function buildSankeySelectionConditions(
+  drilldowns: SankeyNodeDrilldown[],
+  transferPayeeIdsByAccount: Map<string, string[]>,
+  customName: string,
+): RuleConditionEntity[] {
+  const transactionScopes = [
+    ...new Map(
+      drilldowns
+        .flatMap(drilldown => drilldown.transactionScopes ?? [])
+        .map(scope => [
+          JSON.stringify([scope.accountId, scope.categoryId, scope.payeeId]),
+          scope,
+        ]),
+    ).values(),
+  ];
+  if (transactionScopes.length > 0) {
+    return [buildTransactionScopeCondition(transactionScopes, customName)];
+  }
+
+  const payeeCategoryPairs = [
+    ...new Map(
+      drilldowns
+        .flatMap(drilldown => drilldown.payeeCategoryPairs ?? [])
+        .map(pair => [JSON.stringify([pair.payeeId, pair.categoryId]), pair]),
+    ).values(),
+  ];
+  const idConditions = buildIdConditions(drilldowns, transferPayeeIdsByAccount);
+  if (payeeCategoryPairs.length > 0) {
+    return [
+      ...idConditions.filter(
+        condition =>
+          condition.field !== 'payee' && condition.field !== 'category',
+      ),
+      buildPayeeCategoryPairCondition(payeeCategoryPairs, customName),
+    ];
+  }
+  return idConditions;
+}
+
 export function Sankey() {
   const params = useParams();
   const { data: widget, isLoading } = useDashboardWidget<SankeyWidget>({
@@ -83,13 +252,22 @@ export function Sankey() {
   return <SankeyInner widget={widget} />;
 }
 
-export function topNNodes(cardHeight: number): number {
-  const PX_PER_NODE = 35;
-  const heightBasedTopN = Math.max(2, Math.floor(cardHeight / PX_PER_NODE));
-  return heightBasedTopN;
+type GraphMode = 'budgeted' | 'spent';
+
+export function getCategoryPercentage(meta?: SankeyWidget['meta']): number {
+  // The old “Show up to” selector stored 100000 for “All”.
+  return (
+    meta?.categoryPercentage ?? (meta?.topNcategories === 100_000 ? 100 : 1)
+  );
 }
 
-type GraphMode = 'budgeted' | 'spent';
+export function maxRenderableNodes(chartHeight: number): number | undefined {
+  if (chartHeight <= 0) {
+    return undefined;
+  }
+
+  return Math.max(2, Math.floor(chartHeight / 45));
+}
 
 type LayerDirection = 'from' | 'to';
 type LayerRange = {
@@ -183,20 +361,31 @@ function getLayerMenuItems(
   return availableLayers.slice(otherIndex + 1);
 }
 
-// 1e5 is used as a sentinel value for 'All'
-const TOP_N_OPTIONS = [1e5, 10, 15, 20, 25, 30] as const;
+const PERCENTAGE_OPTIONS = [0.5, 1, 2.5, 5, 7.5, 10, 100] as const;
 
-type TopNSelectorProps = {
+type PercentageSelectorProps = {
   value: number;
   onChange: (value: number) => void;
 };
 
-function displayN(n: number, t: TFunction): string {
-  return n === 1e5 ? t('All') : String(n);
+export function percentageOptionLabel(
+  percentage: number,
+  t: TFunction,
+  locale: string,
+): string {
+  return percentage === 100
+    ? t('No percentage grouping')
+    : t('Group below {{percentage}}', {
+        percentage: new Intl.NumberFormat(locale, {
+          style: 'percent',
+          maximumFractionDigits: 1,
+        }).format(percentage / 100),
+      });
 }
 
-function TopNSelector({ value, onChange }: TopNSelectorProps) {
-  const { t } = useTranslation();
+function PercentageSelector({ value, onChange }: PercentageSelectorProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -206,11 +395,11 @@ function TopNSelector({ value, onChange }: TopNSelectorProps) {
         ref={triggerRef}
         variant="bare"
         onPress={() => setIsOpen(true)}
-        aria-label={t('Change category limit')}
+        aria-label={t('Change grouping percentage threshold')}
       >
         <SvgList style={{ width: 12, height: 12 }} />
         <span style={{ marginLeft: 5 }}>
-          {t('Show up to {{n}}', { n: displayN(value, t) })}
+          {percentageOptionLabel(value, t, locale)}
         </span>
       </Button>
       <Popover
@@ -224,9 +413,9 @@ function TopNSelector({ value, onChange }: TopNSelectorProps) {
             onChange(Number(item));
             setIsOpen(false);
           }}
-          items={TOP_N_OPTIONS.map(n => ({
-            name: String(n),
-            text: t('Show up to {{n}}', { n: displayN(n, t) }),
+          items={PERCENTAGE_OPTIONS.map(percentage => ({
+            name: String(percentage),
+            text: percentageOptionLabel(percentage, t, locale),
           }))}
         />
       </Popover>
@@ -398,6 +587,7 @@ function OptionsButton({
   onToggleShowTransfers,
 }: OptionsButtonProps) {
   const { t } = useTranslation();
+  const { isNarrowWidth } = useResponsive();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -418,11 +608,16 @@ function OptionsButton({
             if (item === 'show-transfers') onToggleShowTransfers();
           }}
           items={[
-            {
-              name: 'show-percentages',
-              text: t('Show as percentages'),
-              toggle: showPercentages,
-            },
+            // Compact charts do not display node percentages.
+            ...(!isNarrowWidth
+              ? [
+                  {
+                    name: 'show-percentages',
+                    text: t('Show as percentages'),
+                    toggle: showPercentages,
+                  },
+                ]
+              : []),
             {
               name: 'group-accounts',
               text: t('Group accounts in Spent view'),
@@ -444,6 +639,7 @@ type SankeyInnerProps = {
   widget?: SankeyWidget;
 };
 function SankeyInner({ widget }: SankeyInnerProps) {
+  const { id } = useParams();
   const locale = useLocale();
   const dispatch = useDispatch();
   const { t } = useTranslation();
@@ -484,16 +680,16 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     widget?.meta?.mode ?? 'spent',
   );
 
-  const [topNcategories, settopNcategories] = useState<number>(
-    widget?.meta?.topNcategories ?? 15,
+  const [categoryPercentage, setCategoryPercentage] = useState<number>(
+    getCategoryPercentage(widget?.meta),
   );
 
-  const [cardHeight, setCardHeight] = useState(0);
-  const throttledSetCardHeight = useMemo(
+  const [chartHeight, setChartHeight] = useState(0);
+  const throttledSetChartHeight = useMemo(
     () =>
       debounce(
         (height: number) => {
-          setCardHeight(prev => (prev === height ? prev : height));
+          setChartHeight(prev => (prev === height ? prev : height));
         },
         200,
         { leading: true, trailing: true, maxWait: 200 },
@@ -503,17 +699,15 @@ function SankeyInner({ widget }: SankeyInnerProps) {
 
   useEffect(() => {
     return () => {
-      throttledSetCardHeight.cancel();
+      throttledSetChartHeight.cancel();
     };
-  }, [throttledSetCardHeight]);
+  }, [throttledSetChartHeight]);
 
   const containerRef = useResizeObserver<HTMLDivElement>(rect => {
-    throttledSetCardHeight(rect.height);
+    throttledSetChartHeight(rect.height);
   });
 
-  const heightBasedTopN = topNNodes(cardHeight);
-
-  const topN = Math.min(topNcategories, heightBasedTopN);
+  const maxNodesPerLayer = maxRenderableNodes(chartHeight);
 
   const [categorySort, setCategorySort] = useState<
     'per-group' | 'global' | 'budget-order'
@@ -669,15 +863,17 @@ function SankeyInner({ widget }: SankeyInnerProps) {
 
     return buildSankeyData(
       displayBaseGraph,
-      topN,
+      categoryPercentage,
       groupedCategories,
       categorySort,
       layerFrom,
       layerTo,
+      maxNodesPerLayer,
     );
   }, [
     displayBaseGraph,
-    topN,
+    categoryPercentage,
+    maxNodesPerLayer,
     groupedCategories,
     categorySort,
     layerFrom,
@@ -735,93 +931,6 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     setTimeFrameMode(mode);
   }
 
-  // An aggregated "Other" bucket's drilldown lists every original node it
-  // absorbed (see SankeyNodeDrilldown.ids) instead of a single id.
-  function drilldownIds(drilldown: SankeyNodeDrilldown): string[] {
-    return drilldown.ids && drilldown.ids.length > 0
-      ? drilldown.ids
-      : [drilldown.id];
-  }
-
-  // Turns a single drilldown into an id filter condition, "is" for a real
-  // entity or "oneOf" for an aggregated "Other" bucket.
-  function buildSingleIdCondition(
-    drilldown: SankeyNodeDrilldown,
-  ): RuleConditionEntity {
-    const resolvedField =
-      drilldown.field === 'group' ? 'category_group' : drilldown.field;
-    const ids = drilldownIds(drilldown);
-    return ids.length > 1
-      ? ({
-          field: resolvedField,
-          op: 'oneOf',
-          value: ids,
-          type: 'id',
-        } satisfies RuleConditionEntity)
-      : ({
-          field: resolvedField,
-          op: 'is',
-          value: ids[0],
-          type: 'id',
-        } satisfies RuleConditionEntity);
-  }
-
-  // Turns one or two drilldowns (a node has one; a link has one per
-  // endpoint) into id filter conditions. Two drilldowns on different
-  // fields (e.g. a category -> account link) go together with "and". Two
-  // on the *same* "account" field (an account -> account transfer link)
-  // match only the source account's own ledger row for the transfer -
-  // a transfer is stored as one linked row per account, so showing both
-  // would just be the same transfer's two mirrored entries rather than
-  // two different transactions.
-  function buildIdConditions(
-    drilldowns: SankeyNodeDrilldown[],
-  ): RuleConditionEntity[] {
-    if (
-      drilldowns.length === 2 &&
-      drilldowns[0].field === drilldowns[1].field &&
-      drilldowns[0].field === 'account'
-    ) {
-      const [source, target] = drilldowns;
-      const targetPayeeIds = drilldownIds(target).flatMap(
-        id => transferPayeeIdsByAccount.get(id) ?? [],
-      );
-
-      const idCondition = buildSingleIdCondition(source);
-
-      if (targetPayeeIds.length === 0) {
-        return [idCondition];
-      }
-
-      return [
-        idCondition,
-        {
-          field: 'payee',
-          op: 'oneOf',
-          value: targetPayeeIds,
-          type: 'id',
-        } satisfies RuleConditionEntity,
-      ];
-    }
-
-    if (
-      drilldowns.length === 2 &&
-      drilldowns[0].field === drilldowns[1].field
-    ) {
-      const { field } = drilldowns[0];
-      return [
-        {
-          field: field === 'group' ? 'category_group' : field,
-          op: 'oneOf',
-          value: drilldowns.flatMap(drilldownIds),
-          type: 'id',
-        } satisfies RuleConditionEntity,
-      ];
-    }
-
-    return drilldowns.map(buildSingleIdCondition);
-  }
-
   // Filters the accounts page down to the transactions behind a clicked
   // node or link.
   async function onDrilldownClick(drilldowns: SankeyNodeDrilldown[]) {
@@ -832,29 +941,12 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       end,
     );
 
-    const hasCategoryDrilldown = drilldowns.some(
-      drilldown => drilldown.field === 'category',
-    );
-    const payeeCategoryIds = hasCategoryDrilldown
-      ? []
-      : [
-          ...new Set(
-            drilldowns.flatMap(drilldown => drilldown.categoryIds ?? []),
-          ),
-        ];
-
     const drilldownConditions = [
-      ...buildIdConditions(drilldowns),
-      ...(payeeCategoryIds.length > 0
-        ? [
-            {
-              field: 'category',
-              op: 'oneOf',
-              value: payeeCategoryIds,
-              type: 'id',
-            } satisfies RuleConditionEntity,
-          ]
-        : []),
+      ...buildSankeySelectionConditions(
+        drilldowns,
+        transferPayeeIdsByAccount,
+        t('Selected transactions'),
+      ),
       {
         field: 'date',
         op: 'gte',
@@ -935,7 +1027,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
             conditions,
             conditionsOp,
             mode: graphMode,
-            topNcategories,
+            categoryPercentage,
             categorySort,
             showPercentages,
             showTransfers,
@@ -1001,6 +1093,26 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     return <LoadingIndicator />;
   }
 
+  const headerActions = (
+    <>
+      <View style={{ marginRight: 4 }}>
+        <OptionsButton
+          showPercentages={showPercentages}
+          onTogglePercentages={() => setShowPercentages(v => !v)}
+          groupAccounts={groupAccounts}
+          onToggleGroupAccounts={() => setGroupAccounts(v => !v)}
+          showTransfers={showTransfers}
+          onToggleShowTransfers={() => setShowTransfers(v => !v)}
+        />
+      </View>
+      {widget && (
+        <Button variant="primary" onPress={onSaveWidget}>
+          <Trans>Save widget</Trans>
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <Page
       header={
@@ -1027,6 +1139,10 @@ function SankeyInner({ widget }: SankeyInnerProps) {
         )
       }
       padding={0}
+      // Only the standalone route matches the mobile /reports/:dashboardId tab bar.
+      style={
+        isNarrowWidth && !id ? { paddingBottom: MOBILE_NAV_HEIGHT } : undefined
+      }
     >
       <Header
         allMonths={allMonths}
@@ -1046,35 +1162,44 @@ function SankeyInner({ widget }: SankeyInnerProps) {
         filterExclude={['date']}
         inlineContent={
           <>
-            <View
-              style={{
-                width: 1,
-                height: 28,
-                backgroundColor: theme.pillBorderDark,
-              }}
-            />
+            {!isNarrowWidth && (
+              <View
+                style={{
+                  width: 1,
+                  height: 28,
+                  backgroundColor: theme.pillBorderDark,
+                }}
+              />
+            )}
             <GraphModeSelector mode={graphMode} onChange={setGraphMode} />
-            <View
-              style={{
-                width: 1,
-                height: 28,
-                backgroundColor: theme.pillBorderDark,
-              }}
+            {!isNarrowWidth && (
+              <View
+                style={{
+                  width: 1,
+                  height: 28,
+                  backgroundColor: theme.pillBorderDark,
+                }}
+              />
+            )}
+            <PercentageSelector
+              value={categoryPercentage}
+              onChange={setCategoryPercentage}
             />
-            <TopNSelector value={topNcategories} onChange={settopNcategories} />
             <CategorySortSelector
               value={categorySort}
               onChange={setCategorySort}
             />
-            <View
-              style={{
-                width: 1,
-                height: 28,
-                backgroundColor: theme.pillBorderDark,
-                marginRight: 10,
-                marginLeft: 10,
-              }}
-            />
+            {!isNarrowWidth && (
+              <View
+                style={{
+                  width: 1,
+                  height: 28,
+                  backgroundColor: theme.pillBorderDark,
+                  marginRight: 10,
+                  marginLeft: 10,
+                }}
+              />
+            )}
             <SvgLayers style={{ width: 12, height: 12 }} />
             <LayerSelector
               direction="from"
@@ -1101,26 +1226,18 @@ function SankeyInner({ widget }: SankeyInnerProps) {
           </>
         }
       >
-        <View style={{ marginRight: 4 }}>
-          <OptionsButton
-            showPercentages={showPercentages}
-            onTogglePercentages={() => setShowPercentages(v => !v)}
-            groupAccounts={groupAccounts}
-            onToggleGroupAccounts={() => setGroupAccounts(v => !v)}
-            showTransfers={showTransfers}
-            onToggleShowTransfers={() => setShowTransfers(v => !v)}
-          />
-        </View>
-        {widget && (
-          <Button variant="primary" onPress={onSaveWidget}>
-            <Trans>Save widget</Trans>
-          </Button>
+        {isNarrowWidth ? (
+          <SpaceBetween direction="vertical" gap={5} align="stretch">
+            {headerActions}
+          </SpaceBetween>
+        ) : (
+          headerActions
         )}
       </Header>
       <View
         style={{
           backgroundColor: theme.tableBackground,
-          padding: 20,
+          padding: isNarrowWidth ? 4 : 20,
           paddingTop: 0,
           flex: '1 0 auto',
           overflowY: 'visible',
@@ -1142,7 +1259,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
             <View
               style={{
                 backgroundColor: theme.tableBackground,
-                padding: 20,
+                padding: isNarrowWidth ? 0 : 20,
                 paddingTop: 0,
                 flex: '1 0 auto',
                 overflowY: 'auto',
@@ -1152,7 +1269,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                 style={{
                   flexDirection: 'column',
                   flexGrow: 1,
-                  padding: 10,
+                  padding: isNarrowWidth ? 4 : 10,
                   paddingTop: 10,
                 }}
               >
@@ -1169,7 +1286,9 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                     <SankeyGraph
                       style={{ flexGrow: 1, minHeight: 500 }}
                       data={displayData}
+                      maxNodesPerLayer={maxNodesPerLayer}
                       showPercentages={showPercentages}
+                      enableMobileInspection
                       onDrilldownClick={
                         graphMode === 'spent' &&
                         baseGraph != null &&
