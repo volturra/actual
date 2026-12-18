@@ -7,6 +7,7 @@ export type ServerHandlers = {
   'make-filters-from-conditions': (arg: {
     conditions: unknown;
     applySpecialCases?: boolean;
+    inheritParentNotes?: boolean;
   }) => Promise<{ filters: unknown[] }>;
 
   // oxlint-disable-next-line typescript/no-explicit-any

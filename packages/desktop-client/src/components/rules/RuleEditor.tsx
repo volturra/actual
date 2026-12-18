@@ -1183,6 +1183,9 @@ export function RuleEditor({
     async function run() {
       const { filters } = await send('make-filters-from-conditions', {
         conditions: conditions.map(unparse),
+        // Match only what the rule itself would: its notes conditions don't
+        // look at a split parent's note
+        inheritParentNotes: false,
       });
 
       if (filters.length > 0) {

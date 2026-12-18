@@ -63,8 +63,12 @@ handlers['redo'] = mutator(function () {
 handlers['make-filters-from-conditions'] = async function ({
   conditions,
   applySpecialCases,
+  inheritParentNotes,
 }) {
-  return rules.conditionsToAQL(conditions, { applySpecialCases });
+  return rules.conditionsToAQL(conditions, {
+    applySpecialCases,
+    inheritParentNotes,
+  });
 };
 
 handlers['query'] = async function (query) {
