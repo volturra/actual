@@ -644,9 +644,10 @@ export function conditionsToAQL(
       const onSelf = (transform, aqlOp, val) => ({
         notes: { $transform: transform, [aqlOp]: val },
       });
-      // Only rows that actually have a parent inherit anything. The guard is
-      // dropped for negative matches: a row without a parent must still pass
-      // a "does not contain" filter.
+      // Only rows that actually have a parent inherit anything. For negative
+      // matches the guard is inverted: a row without a parent must still pass
+      // a "does not contain" filter, without running the parent lookup and
+      // its text matching on every row.
       const onParent = (transform, aqlOp, val, guarded = true) => {
         const pred = {
           notes: {
@@ -656,7 +657,9 @@ export function conditionsToAQL(
             [aqlOp]: val,
           },
         };
-        return guarded ? { $and: [{ parent_id: { $ne: null } }, pred] } : pred;
+        return guarded
+          ? { $and: [{ parent_id: { $ne: null } }, pred] }
+          : { $or: [{ parent_id: null }, pred] };
       };
 
       switch (op) {
