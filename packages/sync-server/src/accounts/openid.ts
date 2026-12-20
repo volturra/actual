@@ -81,6 +81,7 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   return {};
 }
 
+// Only used to tell the causes apart in the server log.
 const PROVIDER_UNREACHABLE = 'openid-provider-unreachable';
 
 async function setupOpenIdClient(configParameter) {
@@ -111,33 +112,36 @@ async function setupOpenIdClient(configParameter) {
 }
 
 // Reads the stored OpenID settings (a row of the `auth` table) and connects to
-// the provider with them. Unusable settings and an unreachable provider get
-// separate errors: only the latter is fixed at the provider.
+// the provider with them. Whatever goes wrong here is the server's setup, not
+// the person signing in, so the login page gets one generic error and the
+// specific cause goes to the server log for the administrator.
+const SETUP_FAILED = 'openid-setup-failed';
+
 async function connectToProvider(auth) {
   if (!auth) {
-    return { error: 'openid-not-configured' };
+    console.error('OpenID login failed: OpenID is not configured');
+    return { error: SETUP_FAILED };
   }
 
   let settings;
   try {
     settings = JSON.parse(auth.extra_data);
   } catch (error) {
-    console.error('Error parsing OpenID configuration');
+    console.error('OpenID login failed: the stored configuration is invalid');
     debugSensitive('Error parsing OpenID configuration: %O', error);
-    return { error: 'openid-setup-failed' };
+    return { error: SETUP_FAILED };
   }
 
   try {
     return { settings, client: await setupOpenIdClient(settings) };
   } catch (error) {
-    console.error('Error setting up OpenID client');
+    console.error(
+      error.message === PROVIDER_UNREACHABLE
+        ? 'OpenID login failed: the provider could not be reached'
+        : 'OpenID login failed: the client could not be set up',
+    );
     debugSensitive('Error setting up OpenID client: %O', error);
-    return {
-      error:
-        error.message === PROVIDER_UNREACHABLE
-          ? PROVIDER_UNREACHABLE
-          : 'openid-setup-failed',
-    };
+    return { error: SETUP_FAILED };
   }
 }
 

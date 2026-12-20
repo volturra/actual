@@ -364,18 +364,14 @@ export function Login() {
         return t('Unable to contact the server');
       case 'internal-error':
         return t('Internal error');
-      case 'openid-provider-unreachable':
-        return t(
-          'The server could not reach your OpenID provider. Check that the provider is running and that the server can connect to it.',
-        );
+      case 'openid-provider-unreachable': // what upstream servers answer
       case 'openid-setup-failed':
+      case 'openid-not-configured':
         return t(
-          'The server could not use its OpenID settings. Check the settings and that the OpenID provider is running.',
+          'Signing in with OpenID is not working right now. Ask the server administrator to check the server logs.',
         );
       case 'configuration-error':
         return t('This configuration is not valid. Please check it again.');
-      case 'openid-not-configured':
-        return t('OpenID is not set up on this server.');
       case 'Invalid redirect URL': // what servers up to 26.12 answer
       case 'invalid-return-url':
         return t(

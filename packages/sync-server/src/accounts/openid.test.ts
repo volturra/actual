@@ -154,19 +154,23 @@ describe('isValidRedirectUrl', () => {
   });
 });
 
-it('tells an unreachable provider apart from unusable settings', async () => {
+it('shows one generic error on the login page and logs the cause', async () => {
   provider.discover.mockRejectedValue(new Error('connect ECONNREFUSED'));
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
   expect(await loginWithOpenIdSetup('https://actual.example')).toEqual({
-    error: 'openid-provider-unreachable',
+    error: 'openid-setup-failed',
   });
   expect(
     await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
-  ).toEqual({ error: 'openid-provider-unreachable' });
+  ).toEqual({ error: 'openid-setup-failed' });
+  expect(log).toHaveBeenCalledWith(
+    'OpenID login failed: the provider could not be reached',
+  );
 
-  // Settings the server cannot use are not the provider's doing.
+  // Settings the server cannot use get the same answer, a different log line.
   provider.discover.mockReset();
+  log.mockClear();
   getAccountDb().mutate(
     "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
     [JSON.stringify({ issuer: 'https://identity.example' })],
@@ -174,6 +178,9 @@ it('tells an unreachable provider apart from unusable settings', async () => {
   expect(
     await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
   ).toEqual({ error: 'openid-setup-failed' });
+  expect(log).toHaveBeenCalledWith(
+    'OpenID login failed: the client could not be set up',
+  );
 
   log.mockRestore();
 });
