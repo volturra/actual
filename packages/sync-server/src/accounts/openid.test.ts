@@ -12,6 +12,7 @@ import {
 } from './openid';
 
 const provider = vi.hoisted(() => ({
+  discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
 }));
@@ -26,7 +27,15 @@ vi.mock('openid-client', async importOriginal => {
       return `https://identity.example/authorize?${new URLSearchParams(params).toString()}`;
     }
   }
-  return { ...actual, Issuer: { discover: async () => ({ Client }) } };
+  return {
+    ...actual,
+    Issuer: {
+      discover: async () => {
+        await provider.discover();
+        return { Client };
+      },
+    },
+  };
 });
 
 beforeEach(() => {
@@ -43,6 +52,7 @@ beforeEach(() => {
       }),
     ],
   );
+  provider.discover.mockReset();
   provider.callback.mockReset().mockResolvedValue({
     access_token: 'provider-token',
     claims: () => ({ iss: 'https://identity.example', sub: 'fixed-id' }),
@@ -142,6 +152,37 @@ describe('isValidRedirectUrl', () => {
     expect(isValidRedirectUrl('https://actual.example')).toBe(true);
     expect(isValidRedirectUrl('https://actual.example:8443')).toBe(false);
   });
+});
+
+it('shows one generic error on the login page and logs the cause', async () => {
+  provider.discover.mockRejectedValue(new Error('connect ECONNREFUSED'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  expect(await loginWithOpenIdSetup('https://actual.example')).toEqual({
+    error: 'openid-setup-failed',
+  });
+  expect(
+    await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
+  ).toEqual({ error: 'openid-setup-failed' });
+  expect(log).toHaveBeenCalledWith(
+    'OpenID login failed: the provider could not be reached',
+  );
+
+  // Settings the server cannot use get the same answer, a different log line.
+  provider.discover.mockReset();
+  log.mockClear();
+  getAccountDb().mutate(
+    "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+    [JSON.stringify({ issuer: 'https://identity.example' })],
+  );
+  expect(
+    await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
+  ).toEqual({ error: 'openid-setup-failed' });
+  expect(log).toHaveBeenCalledWith(
+    'OpenID login failed: the client could not be set up',
+  );
+
+  log.mockRestore();
 });
 
 it('accepts a login state only once', async () => {
