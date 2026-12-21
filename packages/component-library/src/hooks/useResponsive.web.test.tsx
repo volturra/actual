@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useResponsive } from './useResponsive';
+import { ForceNarrowLayoutContext, useResponsive } from './useResponsive';
 
 function setWindowSize(width: number, height: number) {
   Object.defineProperty(window, 'innerWidth', {
@@ -192,5 +192,25 @@ describe('useResponsive', () => {
     expect(second.result.current.width).toBe(400);
     expect(second.result.current.height).toBe(600);
     expect(second.result.current.isNarrowWidth).toBe(true);
+  });
+});
+
+it('keeps mobile navigation on a wide native screen without changing its measured size', () => {
+  const browser = renderHook(useResponsive);
+  const native = renderHook(useResponsive, {
+    wrapper: ({ children }) => (
+      <ForceNarrowLayoutContext value>{children}</ForceNarrowLayoutContext>
+    ),
+  });
+
+  expect(browser.result.current.isNarrowWidth).toBe(false);
+  expect(native.result.current).toEqual({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    isNarrowWidth: true,
+    isSmallWidth: false,
+    isMediumWidth: false,
+    isWideWidth: false,
+    atLeastMediumWidth: false,
   });
 });
