@@ -34,6 +34,7 @@ import {
 } from 'recharts';
 import { v4 as uuidv4 } from 'uuid';
 
+import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { FinancialText } from '#components/FinancialText';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
@@ -56,6 +57,7 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 import { getEarliestTransaction } from '#reports';
+import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 
 import {
   buildBalanceForecastChartData,
@@ -98,6 +100,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isNarrowWidth } = useResponsive();
+  const updateDashboardWidgetMutation = useUpdateDashboardWidgetMutation();
   const format = useFormat();
   const privacyMode = usePrivacyMode();
   const locale = useLocale();
@@ -214,6 +217,24 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     start,
     end,
   });
+
+  const defaultTitle = t('Balance Forecast');
+  const title = widget?.meta?.name || defaultTitle;
+  function onSaveWidgetName(newName: string) {
+    if (!widget) {
+      throw new Error('No widget that could be saved.');
+    }
+
+    updateDashboardWidgetMutation.mutate({
+      widget: {
+        id: widget.id,
+        meta: {
+          ...(widget.meta ?? {}),
+          name: newName || defaultTitle,
+        },
+      },
+    });
+  }
 
   async function onSaveWidget() {
     if (!widget) {
@@ -503,7 +524,6 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
       )}
     </>
   );
-  const title = <Trans>Balance Forecast</Trans>;
   const headerChildren = widget ? (
     <Button variant="primary" onPress={onSaveWidget}>
       <Trans>Save widget</Trans>
@@ -521,7 +541,18 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
             }
           />
         ) : (
-          <PageHeader title={title} />
+          <PageHeader
+            title={
+              widget ? (
+                <EditablePageHeaderTitle
+                  title={title}
+                  onSave={onSaveWidgetName}
+                />
+              ) : (
+                title
+              )
+            }
+          />
         )
       }
       padding={0}
