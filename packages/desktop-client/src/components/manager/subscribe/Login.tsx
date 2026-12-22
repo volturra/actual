@@ -402,6 +402,8 @@ export function Login() {
         return t('Auto login failed - Proxy not trusted');
       case 'invalid-password':
         return t('Invalid password');
+      case 'openid-enforced':
+        return t('This server only allows signing in with OpenID.');
       case 'network-failure':
         return t('Unable to contact the server');
       case 'parse-failure':
