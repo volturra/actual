@@ -1,4 +1,5 @@
 import { createApp } from '#server/app';
+import * as prefs from '#server/prefs';
 import * as sheet from '#server/sheet';
 import type { QueryState } from '#shared/query';
 
@@ -54,14 +55,25 @@ async function createQuery({
   sheetName,
   name,
   query,
+  budgetId,
 }: {
   sheetName: string;
   name: string;
   query: QueryState;
+  budgetId?: string;
 }) {
+  if (budgetId !== undefined && budgetId !== prefs.getPrefs()?.id) {
+    return 'wrong-budget';
+  }
+
+  const spreadsheet = sheet.get();
+  if (!spreadsheet) {
+    return 'no-spreadsheet';
+  }
+
   // The first call for a cell always runs the query, regardless of the cache:
   // we don't know whether anything changed between the cache value being
   // saved and now. Later calls with the same query reuse the live value.
-  sheet.get().createQuery(sheetName, name, query);
+  spreadsheet.createQuery(sheetName, name, query);
   return 'ok';
 }

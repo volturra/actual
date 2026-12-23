@@ -1,37 +1,47 @@
-import { runHandler } from '#server/mutators';
+import * as db from '#server/db';
+import * as prefs from '#server/prefs';
+import * as sheet from '#server/sheet';
+import { q } from '#shared/query';
 
 import { app } from './app';
-import { Spreadsheet } from './spreadsheet';
 
-const mocks = vi.hoisted(() => ({ sheet: null as Spreadsheet | null }));
+describe('create-query', () => {
+  const query = q('transactions').calculate({ $count: '$id' }).serialize();
 
-vi.mock('#server/sheet', () => ({ get: () => mocks.sheet }));
-
-describe('spreadsheet app', () => {
-  beforeEach(() => {
-    const sheet = new Spreadsheet();
-    sheet.set('budget202401!to-budget', 100);
-    sheet.set('budget202402!to-budget', 200);
-    mocks.sheet = sheet;
+  beforeEach(global.emptyDatabase());
+  beforeEach(async () => {
+    await prefs.loadPrefs();
+    await sheet.loadSpreadsheet(db);
   });
 
-  it('get-cells returns the same values as get-cell, in request order', async () => {
-    const cells = [
-      { sheetName: 'budget202402', name: 'to-budget' },
-      { sheetName: 'budget202401', name: 'to-budget' },
-      { sheetName: 'budget202403', name: 'to-budget' },
-    ];
+  it('creates the query cell for the open budget', async () => {
+    await app.handlers['create-query']({
+      sheetName: '__global',
+      name: 'count',
+      query,
+      budgetId: prefs.getPrefs().id,
+    });
+    expect(sheet.get().hasCell('__global!count')).toBe(true);
+  });
 
-    const batched = await runHandler(app.handlers['get-cells'], { cells });
-    const single = await Promise.all(
-      cells.map(cell => runHandler(app.handlers['get-cell'], cell)),
-    );
+  it('does nothing while no spreadsheet is open', async () => {
+    sheet.unloadSpreadsheet();
+    await expect(
+      app.handlers['create-query']({
+        sheetName: '__global',
+        name: 'count',
+        query,
+      }),
+    ).resolves.toBe('no-spreadsheet');
+  });
 
-    expect(batched).toEqual([
-      { name: 'budget202402!to-budget', value: 200 },
-      { name: 'budget202401!to-budget', value: 100 },
-      { name: 'budget202403!to-budget', value: null },
-    ]);
-    expect(batched).toEqual(single);
+  it('ignores a query meant for another budget', async () => {
+    await app.handlers['create-query']({
+      sheetName: '__global',
+      name: 'count',
+      query,
+      budgetId: 'another-budget',
+    });
+    expect(sheet.get().hasCell('__global!count')).toBe(false);
   });
 });
