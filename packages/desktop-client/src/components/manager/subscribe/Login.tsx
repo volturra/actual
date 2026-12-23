@@ -28,6 +28,7 @@ import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
 import { Title, useBootstrapped } from './common';
+import { startMobileOpenIdSignIn } from './mobileOpenIdSignIn';
 import { OpenIdForm } from './OpenIdForm';
 
 function PasswordLogin({ setError, dispatch }) {
@@ -102,7 +103,7 @@ async function getOpenIdReturnUrl() {
     return window.Actual.startOAuthServer();
   }
   if (Platform.isNativeMobileApp) {
-    return 'actualbudget://localhost';
+    return startMobileOpenIdSignIn();
   }
   return window.location.origin;
 }
@@ -182,8 +183,14 @@ function OpenIdLogin({ setError }) {
       return;
     }
 
+    const returnUrl = await getOpenIdReturnUrl();
+    if (!returnUrl) {
+      setError('openid-sign-in-not-started');
+      return;
+    }
+
     const { error, redirectUrl } = await send('subscribe-sign-in', {
-      returnUrl: await getOpenIdReturnUrl(),
+      returnUrl,
       loginMethod: 'openid',
       password: firstLoginPassword,
     });
@@ -412,6 +419,10 @@ export function Login() {
         return t('The server address is not valid.');
       case 'internal-error':
         return t('Internal error');
+      case 'openid-sign-in-not-started':
+        return t(
+          'Signing in could not start because the app could not save its sign-in details. Free up some space on the device and try again.',
+        );
       case 'openid-provider-unreachable': // what upstream servers answer
       case 'openid-setup-failed':
       case 'openid-not-configured':

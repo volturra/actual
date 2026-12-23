@@ -110,6 +110,7 @@
     "#components/util/betweenRange": "./src/components/util/betweenRange.ts",
     "#components/util/countries": "./src/components/util/countries.ts",
     "#components/util/localeToCountry": "./src/components/util/localeToCountry.ts",
+    "#components/manager/subscribe/mobileOpenIdSignIn": "./src/components/manager/subscribe/mobileOpenIdSignIn.ts",
     "#components/*": "./src/components/*.tsx",
     "#hooks/useCachedSchedules": "./src/hooks/useCachedSchedules.tsx",
     "#hooks/useDisplayPayee": "./src/hooks/useDisplayPayee.tsx",
