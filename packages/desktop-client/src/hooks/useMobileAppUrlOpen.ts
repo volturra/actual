@@ -7,6 +7,7 @@ import { Capacitor } from '@capacitor/core';
 import { t } from 'i18next';
 
 import { setAppState } from '#app/appSlice';
+import { acceptMobileOpenIdCallback } from '#components/manager/subscribe/mobileOpenIdSignIn';
 import { pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import { loadPrefs } from '#prefs/prefsSlice';
@@ -31,8 +32,9 @@ const ANDROID_LAUNCH_URL_KEY = 'handled-launch-url';
  * Handles the URLs the iOS and Android apps are opened with:
  *
  * - OpenID sign-in happens in the system browser and comes back through the
- *   app's `actualbudget://` URL scheme. That callback is routed to the in-app
- *   /openid-cb page, which writes the token and finishes the login.
+ *   app's `actualbudget://` URL scheme. A callback that answers the sign-in
+ *   this app started is routed to the in-app /openid-cb page, which writes
+ *   the token and finishes the login; any other is ignored.
  * - A file picked with "Open in Actual" (in Files, Mail, etc.) arrives as a
  *   `file://` (iOS) or `content://` (Android) URL and is imported.
  * - Home screen shortcuts use a fixed set of destinations in the open budget.
@@ -70,8 +72,13 @@ export function useMobileAppUrlOpen() {
           void navigate(pathname);
         }
       });
-    } else if (pathname === '/openid-cb') {
-      void navigate(pathname + search);
+    } else if (protocol === 'actualbudget:') {
+      // Only the answer to a sign-in this app started; any page or app can
+      // open an actualbudget:// link with a token of its choosing.
+      const callback = acceptMobileOpenIdCallback(host, pathname, search);
+      if (callback) {
+        void navigate(callback);
+      }
     }
   });
 

@@ -28,6 +28,7 @@ import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
 import { Title, useBootstrapped } from './common';
+import { startMobileOpenIdSignIn } from './mobileOpenIdSignIn';
 import { OpenIdForm } from './OpenIdForm';
 
 function PasswordLogin({ setError, dispatch }) {
@@ -102,7 +103,7 @@ async function getOpenIdReturnUrl() {
     return window.Actual.startOAuthServer();
   }
   if (Platform.isNativeMobileApp) {
-    return 'actualbudget://localhost';
+    return startMobileOpenIdSignIn();
   }
   return window.location.origin;
 }
