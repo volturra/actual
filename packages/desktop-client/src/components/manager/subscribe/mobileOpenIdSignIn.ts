@@ -4,6 +4,8 @@
 // key that the app keeps and that the server puts in the path of the link it
 // sends back: `actualbudget://localhost/<key>/openid-cb?token=…`.
 
+import { v4 as uuidv4 } from 'uuid';
+
 const STORAGE_KEY = 'pending-openid-sign-ins';
 // A little longer than the server keeps a sign-in open.
 const SIGN_IN_LIFETIME_MS = 10 * 60 * 1000;
@@ -14,12 +16,18 @@ const KEY_PATTERN =
 
 type PendingSignIn = { key: string; startedAt: number };
 
-/** Starts a sign-in and returns the return URL to send to the server. */
+/**
+ * Starts a sign-in and returns the return URL to send to the server, or null
+ * when the key cannot be stored: the answer would then be refused, so the
+ * sign-in should not start.
+ */
 export function startMobileOpenIdSignIn(now = Date.now()) {
-  const key = crypto.randomUUID();
+  // Not crypto.randomUUID, which iOS 15.0-15.3 web views lack.
+  const key = uuidv4();
   const pending = [...readPendingSignIns(now), { key, startedAt: now }];
-  // Without storage the answer cannot be checked, and is then refused.
-  writePendingSignIns(pending.slice(-MAX_PENDING_SIGN_INS));
+  if (!writePendingSignIns(pending.slice(-MAX_PENDING_SIGN_INS))) {
+    return null;
+  }
   return `actualbudget://localhost/${key}`;
 }
 
