@@ -249,6 +249,7 @@ export function AccountHeader({
     () => onAddTransaction(),
     {
       preventDefault: true,
+      useKey: true,
       scopes: ['app'],
     },
     [onAddTransaction],
