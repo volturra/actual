@@ -2,7 +2,11 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 
 import { disableOpenID, enableOpenID, isAdmin } from './account-db';
-import { isValidRedirectUrl, loginWithOpenIdFinalize } from './accounts/openid';
+import {
+  callbackClientAddress,
+  isValidRedirectUrl,
+  loginWithOpenIdFinalize,
+} from './accounts/openid';
 import { checkPassword } from './accounts/password';
 import * as UserService from './services/user-service';
 import {
@@ -97,7 +101,10 @@ app.post('/config', openIdConfigRateLimiter, async (req, res) => {
 });
 
 app.get('/callback', async (req, res) => {
-  const { error, url } = await loginWithOpenIdFinalize(req.query);
+  const { error, url } = await loginWithOpenIdFinalize(
+    req.query,
+    callbackClientAddress(req.ip),
+  );
 
   if (error) {
     res.status(400).send({ status: 'error', reason: error });
