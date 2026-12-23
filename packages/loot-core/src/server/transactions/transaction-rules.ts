@@ -526,7 +526,14 @@ function conditionSpecialCases(cond: Condition | null): Condition | null {
 // This does the inverse: finds all the transactions matching a rule
 export function conditionsToAQL(
   conditions,
-  { recurDateBounds = 100, applySpecialCases = true } = {},
+  {
+    recurDateBounds = 100,
+    applySpecialCases = true,
+    // Filters check a split child's note together with its parent's. The
+    // rule engine only looks at the row's own note, so anything that previews
+    // or applies a rule's actions turns this off to match what the rule does.
+    inheritParentNotes = true,
+  } = {},
 ) {
   const errors = [];
 
@@ -631,9 +638,11 @@ export function conditionsToAQL(
     // combined the way the operator demands (OR for matches, AND for
     // exclusions). Display is untouched - only filters see this (#4381).
     if (
+      inheritParentNotes &&
       field === 'notes' &&
       [
         'is',
+        'isNot',
         'contains',
         'matches',
         'doesNotContain',
@@ -676,6 +685,18 @@ export function conditionsToAQL(
             $or: [
               onSelf('$lower', '$eq', value),
               onParent('$lower', '$eq', value),
+            ],
+          };
+        case 'isNot':
+          // Like `is`, an empty value only concerns the row's own note.
+          // Otherwise neither the row's note nor its parent's may match.
+          if (value === '') {
+            break;
+          }
+          return {
+            $and: [
+              onSelf('$lower', '$ne', value),
+              onParent('$lower', '$ne', value, false),
             ],
           };
         case 'contains':

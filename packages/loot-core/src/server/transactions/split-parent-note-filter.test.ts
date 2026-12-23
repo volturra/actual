@@ -28,8 +28,9 @@ async function insertAll(
 async function sumFor(
   conditions: Parameters<typeof conditionsToAQL>[0],
   splits: 'grouped' | 'inline' = 'grouped',
+  options: Parameters<typeof conditionsToAQL>[1] = {},
 ) {
-  const { filters, errors } = conditionsToAQL(conditions);
+  const { filters, errors } = conditionsToAQL(conditions, options);
   expect(errors).toEqual([]);
 
   const { data } = await aqlQuery(
@@ -154,6 +155,43 @@ describe('a split child matches its parent note', () => {
     expect(await sumFor([{ field: 'notes', op: 'is', value: 'mine' }])).toBe(
       -4073,
     );
+  });
+  test('is not excludes a child whose parent note matches', async () => {
+    // n1, c1 and c2 stay; both children of the "kro" parent go, including
+    // c3 whose own note differs
+    expect(await sumFor([{ field: 'notes', op: 'isNot', value: 'kro' }])).toBe(
+      await sumFor([{ field: 'notes', op: 'doesNotContain', value: 'kro' }]),
+    );
+    expect(
+      await sumFor([
+        { field: 'notes', op: 'isNot', value: 'kro' },
+        { field: 'notes', op: 'is', value: 'mine' },
+      ]),
+    ).toBe(0);
+  });
+
+  test('is not with an empty value only checks the row itself', async () => {
+    expect(await sumFor([{ field: 'notes', op: 'isNot', value: '' }])).toBe(
+      await sumFor([{ field: 'notes', op: 'isNot', value: '' }], 'grouped', {
+        inheritParentNotes: false,
+      }),
+    );
+  });
+
+  test('can be turned off to match what a rule itself sees', async () => {
+    expect(
+      await sumFor(
+        [{ field: 'notes', op: 'contains', value: '#test-tag' }],
+        'grouped',
+        { inheritParentNotes: false },
+      ),
+    ).toBe(-5000);
+    // No child's own note is "kro", so every non-parent row counts
+    expect(
+      await sumFor([{ field: 'notes', op: 'isNot', value: 'kro' }], 'grouped', {
+        inheritParentNotes: false,
+      }),
+    ).toBe(-119073);
   });
 });
 

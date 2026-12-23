@@ -71,12 +71,12 @@ describe('Value', () => {
     expect(screen.getByText('c')).toBeInTheDocument();
     expect(screen.queryByText('d')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('2 more items...'));
+    fireEvent.click(screen.getByText(/^2 more items/));
 
     for (const item of value) {
       expect(screen.getByText(item)).toBeInTheDocument();
     }
-    expect(screen.queryByText('2 more items...')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^2 more items/)).not.toBeInTheDocument();
   });
 
   it('formats a date with the date format', () => {
