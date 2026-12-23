@@ -111,18 +111,44 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
   },
 );
 
-it('answers a repeated callback with the first result', async () => {
+it('answers one repeated callback from the same client with the first result', async () => {
   const start = await loginWithOpenIdSetup('https://actual.example');
   const state = new URL(start.url ?? '').searchParams.get('state');
   insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+  const body = { code: 'one-time-code', state };
 
   const [first, second] = await Promise.all([
-    loginWithOpenIdFinalize({ code: 'one-time-code', state }),
-    loginWithOpenIdFinalize({ code: 'one-time-code', state }),
+    loginWithOpenIdFinalize(body, '203.0.113.7'),
+    loginWithOpenIdFinalize(body, '203.0.113.7'),
   ]);
 
   expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
   expect(second).toEqual(first);
+  expect(provider.callback).toHaveBeenCalledTimes(1);
+
+  // Only one repeat is answered, even from the same client.
+  expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+});
+
+it('does not hand the session to a repeat from another client', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+  const body = { code: 'one-time-code', state };
+
+  const first = await loginWithOpenIdFinalize(body, '203.0.113.7');
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+
+  expect(await loginWithOpenIdFinalize(body, '198.51.100.9')).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+  expect(await loginWithOpenIdFinalize(body)).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+  // A refused repeat does not use up the one the first client may still make.
+  expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual(first);
   expect(provider.callback).toHaveBeenCalledTimes(1);
 });
 
