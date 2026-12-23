@@ -119,8 +119,12 @@
     "glob-hasher-linux-arm64-gnu": "1.4.2"
   },
   "resolutions": {
+    "@docusaurus/core/tinypool": "2.2.0",
     "babel-plugin-react-compiler@npm:^1.0.0": "patch:babel-plugin-react-compiler@npm%3A1.0.0#~/.yarn/patches/babel-plugin-react-compiler-npm-1.0.0.patch",
-    "serialize-javascript": "^7.0.5"
+    "i18next-cli/minimatch": "11.0.10",
+    "serialize-javascript": "^7.0.5",
+    "sockjs/uuid": "11.1.1",
+    "sockjs/websocket-driver": "0.8.3"
   },
   "browserslist": [
     "electron >= 35.0",
