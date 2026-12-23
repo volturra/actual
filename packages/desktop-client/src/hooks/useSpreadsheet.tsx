@@ -48,6 +48,10 @@ function makeSpreadsheet() {
     max: VALUE_CACHE_SIZE,
   });
   const cellCache: CellCache = {};
+  const cellQueries = new Map<
+    string,
+    { sheetName: string; name: string; query: Query }
+  >();
   let observersDisabled = false;
   // `get` calls made in the same task, sent together as one `get-cells`
   // request once the task is done.
@@ -86,6 +90,7 @@ function makeSpreadsheet() {
 
         if (cellObservers[name].length === 0) {
           cellCache[name] = null;
+          cellQueries.delete(name);
         }
       };
     }
@@ -128,7 +133,13 @@ function makeSpreadsheet() {
     }
 
     listen(): () => void {
-      return listen('cells-changed', event => {
+      const unlistenReconnected = listen('backend-reconnected', event => {
+        for (const { sheetName, name, query } of cellQueries.values()) {
+          void this.createQuery(sheetName, name, query, event.budgetId);
+        }
+      });
+
+      const unlistenCellsChanged = listen('cells-changed', event => {
         if (!observersDisabled) {
           // TODO: batch react so only renders once
           event.forEach(node => {
@@ -145,6 +156,11 @@ function makeSpreadsheet() {
           });
         }
       });
+
+      return () => {
+        unlistenReconnected();
+        unlistenCellsChanged();
+      };
     }
 
     bind(
@@ -154,11 +170,17 @@ function makeSpreadsheet() {
     ): () => void {
       binding = typeof binding === 'string' ? { name: binding } : binding;
 
+      const resolvedName = resolveBindingName(sheetName, binding);
+
       if (binding.query) {
         void this.createQuery(sheetName, binding.name, binding.query);
+        cellQueries.set(resolvedName, {
+          sheetName,
+          name: binding.name,
+          query: binding.query,
+        });
       }
 
-      const resolvedName = resolveBindingName(sheetName, binding);
       const cleanup = this.observeCell(resolvedName, callback);
 
       // Always synchronously call with the existing value if it has one.
@@ -209,11 +231,17 @@ function makeSpreadsheet() {
       return send('get-cell-names', { sheetName });
     }
 
-    createQuery(sheetName: string, name: string, query: Query) {
+    createQuery(
+      sheetName: string,
+      name: string,
+      query: Query,
+      budgetId?: string,
+    ) {
       return send('create-query', {
         sheetName,
         name,
         query: query.serialize(),
+        budgetId,
       });
     }
   }

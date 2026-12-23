@@ -28,6 +28,7 @@ import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
 import { Title, useBootstrapped } from './common';
+import { startMobileOpenIdSignIn } from './mobileOpenIdSignIn';
 import { OpenIdForm } from './OpenIdForm';
 
 function PasswordLogin({ setError, dispatch }) {
@@ -102,7 +103,7 @@ async function getOpenIdReturnUrl() {
     return window.Actual.startOAuthServer();
   }
   if (Platform.isNativeMobileApp) {
-    return 'actualbudget://localhost';
+    return startMobileOpenIdSignIn();
   }
   return window.location.origin;
 }
@@ -111,8 +112,11 @@ function OpenIdLogin({ setError }) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const [warnMasterCreation, setWarnMasterCreation] = useState(false);
-  const loginMethods = useAvailableLoginMethods();
   const [askForPassword, setAskForPassword] = useState(false);
+  const [firstLoginCheck, setFirstLoginCheck] = useState<
+    'pending' | 'failed' | 'done'
+  >('pending');
+  const [firstLoginCheckAttempt, setFirstLoginCheckAttempt] = useState(0);
   const [reviewOpenIdConfiguration, setReviewOpenIdConfiguration] =
     useState(false);
   const navigate = useNavigate();
@@ -131,20 +135,62 @@ function OpenIdLogin({ setError }) {
   }
 
   useEffect(() => {
-    void send('owner-created').then(created => setWarnMasterCreation(!created));
-  }, []);
-
-  useEffect(() => {
-    if (loginMethods.some(method => method.method === 'password')) {
-      setAskForPassword(true);
-    } else {
-      setAskForPassword(false);
+    // The user may switch to another login method while the check is running.
+    let isActive = true;
+    async function loadFirstLoginState() {
+      const created = await send('owner-created');
+      setWarnMasterCreation(!created);
+      if (created) {
+        return false;
+      }
+      // Only the login that creates the owner can need the server password.
+      const result = await send('subscribe-needs-bootstrap');
+      if ('error' in result) {
+        throw new Error(result.error, { cause: 'bootstrap' });
+      }
+      return Boolean(result.firstOpenIdLoginNeedsPassword);
     }
-  }, [loginMethods]);
+    // If the check fails it is unknown whether a password is needed, so the
+    // button retries the check instead of signing in.
+    loadFirstLoginState().then(
+      needsPassword => {
+        if (isActive) {
+          setAskForPassword(needsPassword);
+          setFirstLoginCheck('done');
+        }
+      },
+      (error: Error) => {
+        if (isActive) {
+          // Errors the server check reports keep their code; anything else
+          // is a request that never completed.
+          setError(
+            error.cause === 'bootstrap' ? error.message : 'network-failure',
+          );
+          setFirstLoginCheck('failed');
+        }
+      },
+    );
+    return () => {
+      isActive = false;
+    };
+  }, [firstLoginCheckAttempt, setError]);
 
   async function onSubmitOpenId() {
+    if (firstLoginCheck === 'failed') {
+      setError(null);
+      setFirstLoginCheck('pending');
+      setFirstLoginCheckAttempt(attempt => attempt + 1);
+      return;
+    }
+
+    const returnUrl = await getOpenIdReturnUrl();
+    if (!returnUrl) {
+      setError('openid-sign-in-not-started');
+      return;
+    }
+
     const { error, redirectUrl } = await send('subscribe-sign-in', {
-      returnUrl: await getOpenIdReturnUrl(),
+      returnUrl,
       loginMethod: 'openid',
       password: firstLoginPassword,
     });
@@ -192,12 +238,15 @@ function OpenIdLogin({ setError }) {
                 width: 170,
               }}
               isDisabled={
-                firstLoginPassword === '' &&
-                askForPassword &&
-                warnMasterCreation
+                firstLoginCheck === 'pending' ||
+                (firstLoginPassword === '' &&
+                  askForPassword &&
+                  warnMasterCreation)
               }
             >
-              {warnMasterCreation ? (
+              {firstLoginCheck === 'failed' ? (
+                <Trans>Retry</Trans>
+              ) : warnMasterCreation ? (
                 <Trans>Start using OpenID</Trans>
               ) : (
                 <Trans>Sign in with OpenID</Trans>
@@ -360,10 +409,20 @@ export function Login() {
         return t('Auto login failed - Proxy not trusted');
       case 'invalid-password':
         return t('Invalid password');
+      case 'openid-enforced':
+        return t('This server only allows signing in with OpenID.');
       case 'network-failure':
         return t('Unable to contact the server');
+      case 'parse-failure':
+        return t('The server sent a response that could not be read.');
+      case 'get-server-failure':
+        return t('The server address is not valid.');
       case 'internal-error':
         return t('Internal error');
+      case 'openid-sign-in-not-started':
+        return t(
+          'Signing in could not start because the app could not save its sign-in details. Free up some space on the device and try again.',
+        );
       case 'openid-provider-unreachable': // what upstream servers answer
       case 'openid-setup-failed':
       case 'openid-not-configured':

@@ -4,12 +4,17 @@ import createDebug from 'debug';
 import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
+import { config } from '#load-config';
+import { insertUser } from '#services/user-service';
 
 import {
+  callbackClientAddress,
+  firstOpenIdLoginNeedsPassword,
   isValidRedirectUrl,
   loginWithOpenIdFinalize,
   loginWithOpenIdSetup,
 } from './openid';
+import { hashPassword } from './password';
 
 const provider = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -68,6 +73,7 @@ afterEach(() => {
   db.mutate("DELETE FROM auth WHERE method = 'openid'");
   db.mutate('DELETE FROM pending_openid_requests');
   db.mutate("DELETE FROM sessions WHERE auth_method = 'openid'");
+  db.mutate("DELETE FROM users WHERE id = 'repeat-user'");
 });
 
 it.each(['', 'actual:*', 'actual-sensitive:openid'])(
@@ -105,6 +111,165 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+it('answers one repeated callback from the same client with the first result', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+  const body = { code: 'one-time-code', state };
+
+  const [first, second] = await Promise.all([
+    loginWithOpenIdFinalize(body, '203.0.113.7'),
+    loginWithOpenIdFinalize(body, '203.0.113.7'),
+  ]);
+
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+  expect(second).toEqual(first);
+  expect(provider.callback).toHaveBeenCalledTimes(1);
+
+  // Only one repeat is answered, even from the same client.
+  expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+});
+
+it('does not hand the session to a repeat from another client', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+  const body = { code: 'one-time-code', state };
+
+  const first = await loginWithOpenIdFinalize(body, '203.0.113.7');
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+
+  expect(await loginWithOpenIdFinalize(body, '198.51.100.9')).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+  expect(await loginWithOpenIdFinalize(body)).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+  // A refused repeat does not use up the one the first client may still make.
+  expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual(first);
+  expect(provider.callback).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a repeat from another client while the first is in flight', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+  const body = { code: 'one-time-code', state };
+
+  const [first, other] = await Promise.all([
+    loginWithOpenIdFinalize(body, '203.0.113.7'),
+    loginWithOpenIdFinalize(body, '198.51.100.9'),
+  ]);
+
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+  expect(other).toEqual({ error: 'invalid-or-expired-state' });
+});
+
+it('does not keep a failed callback for a repeat', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  const body = { code: 'one-time-code', state };
+  provider.callback.mockRejectedValue(new Error('bad code'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  const first = await loginWithOpenIdFinalize(body, '203.0.113.7');
+  expect(first.error).toBeTruthy();
+  // The state is used up, so the repeat fails too instead of reusing anything.
+  expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+  log.mockRestore();
+});
+
+it('forgets a callback after ten seconds', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  try {
+    const start = await loginWithOpenIdSetup('https://actual.example');
+    const state = new URL(start.url ?? '').searchParams.get('state');
+    insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+    const body = { code: 'one-time-code', state };
+
+    await loginWithOpenIdFinalize(body, '203.0.113.7');
+    vi.advanceTimersByTime(10 * 1000);
+    expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual({
+      error: 'invalid-or-expired-state',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe('callbackClientAddress', () => {
+  it('compares IPv4 clients in their plain form', () => {
+    expect(callbackClientAddress('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(callbackClientAddress('2001:db8::1')).toBe('2001:db8::1');
+  });
+
+  it('gives no address that a repeat could match for loopback or junk', () => {
+    expect(callbackClientAddress('127.0.0.1')).toBeUndefined();
+    expect(callbackClientAddress('::ffff:127.0.0.1')).toBeUndefined();
+    expect(callbackClientAddress('::1')).toBeUndefined();
+    expect(callbackClientAddress('not-an-ip')).toBeUndefined();
+    expect(callbackClientAddress(undefined)).toBeUndefined();
+  });
+});
+
+describe('first OpenID login on a server that has a password', () => {
+  let users: Array<{ id: string; user_name: string }>;
+
+  beforeEach(async () => {
+    const db = getAccountDb();
+    // No named user yet, as on a server that has just moved to OpenID.
+    users = db.all('SELECT id, user_name FROM users');
+    db.mutate("UPDATE users SET user_name = ''");
+    db.mutate(
+      "INSERT INTO auth (method, display_name, extra_data, active) VALUES ('password', 'Password', ?, 0)",
+      [await hashPassword('server-password')],
+    );
+  });
+
+  afterEach(() => {
+    const db = getAccountDb();
+    config.set('enforceOpenId', false);
+    db.mutate("DELETE FROM auth WHERE method = 'password'");
+    for (const { id, user_name } of users) {
+      db.mutate('UPDATE users SET user_name = ? WHERE id = ?', [user_name, id]);
+    }
+  });
+
+  it.each([false, true])(
+    'requires the server password (enforceOpenId: %s)',
+    async enforceOpenId => {
+      config.set('enforceOpenId', enforceOpenId);
+
+      expect(firstOpenIdLoginNeedsPassword()).toBe(true);
+      expect(await loginWithOpenIdSetup('https://actual.example')).toEqual({
+        error: 'invalid-password',
+      });
+      expect(
+        await loginWithOpenIdSetup('https://actual.example', 'wrong'),
+      ).toEqual({ error: 'invalid-password' });
+      const { url } = await loginWithOpenIdSetup(
+        'https://actual.example',
+        'server-password',
+      );
+      expect(url).toContain('https://identity.example/authorize');
+    },
+  );
+
+  it('stops asking once a named user exists', async () => {
+    getAccountDb().mutate("UPDATE users SET user_name = 'owner' WHERE id = ?", [
+      users[0].id,
+    ]);
+
+    expect(firstOpenIdLoginNeedsPassword()).toBe(false);
+    const { url } = await loginWithOpenIdSetup('https://actual.example');
+    expect(url).toContain('https://identity.example/authorize');
+  });
+});
 
 describe('isValidRedirectUrl', () => {
   it.each([
@@ -185,7 +350,7 @@ it('shows one generic error on the login page and logs the cause', async () => {
   log.mockRestore();
 });
 
-it('accepts a login state only once', async () => {
+it('rejects a login state reused with a different code', async () => {
   const start = await loginWithOpenIdSetup('https://actual.example');
   const state = new URL(start.url ?? '').searchParams.get('state');
 
@@ -198,7 +363,7 @@ it('accepts a login state only once', async () => {
   const first = await loginWithOpenIdFinalize({ code: 'code', state });
   expect(first.url).toContain('https://actual.example/openid-cb?token=');
 
-  expect(await loginWithOpenIdFinalize({ code: 'code', state })).toEqual({
-    error: 'invalid-or-expired-state',
-  });
+  expect(
+    await loginWithOpenIdFinalize({ code: 'different-code', state }),
+  ).toEqual({ error: 'invalid-or-expired-state' });
 });

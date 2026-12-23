@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 import { breakpoints } from '#tokens';
 
@@ -69,21 +69,27 @@ function getHeight() {
   return getCurrentSize().height;
 }
 
+// Native apps can request mobile navigation without changing the measured width.
+export const ForceNarrowLayoutContext = createContext(false);
+
 export function useResponsive() {
+  const forceNarrowLayout = useContext(ForceNarrowLayoutContext);
   // Primitive snapshots, so callers re-render only when a value changes.
   const width = useSyncExternalStore(subscribe, getWidth, getWidth);
   const height = useSyncExternalStore(subscribe, getHeight, getHeight);
+
+  const isNarrowWidth = forceNarrowLayout || width < breakpoints.small;
+  const atLeastMediumWidth = !isNarrowWidth && width >= breakpoints.medium;
 
   // Possible view modes: narrow, small, medium, wide
   // To check if we're at least small width, check !isNarrowWidth
   return {
     // atLeastMediumWidth is provided to avoid checking (isMediumWidth || isWideWidth)
-    atLeastMediumWidth: width >= breakpoints.medium,
-    isNarrowWidth: width < breakpoints.small,
-    isSmallWidth: width >= breakpoints.small && width < breakpoints.medium,
-    isMediumWidth: width >= breakpoints.medium && width < breakpoints.wide,
-    // No atLeastWideWidth because that's identical to isWideWidth
-    isWideWidth: width >= breakpoints.wide,
+    atLeastMediumWidth,
+    isNarrowWidth,
+    isSmallWidth: !isNarrowWidth && width < breakpoints.medium,
+    isMediumWidth: atLeastMediumWidth && width < breakpoints.wide,
+    isWideWidth: atLeastMediumWidth && width >= breakpoints.wide,
     height,
     width,
   };

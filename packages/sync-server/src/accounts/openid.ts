@@ -1,13 +1,10 @@
 // @ts-strict-ignore
 import createDebug from 'debug';
+import ipaddr from 'ipaddr.js';
 import { custom, generators, Issuer } from 'openid-client';
 import { v4 as uuidv4 } from 'uuid';
 
-import {
-  clearExpiredSessions,
-  getAccountDb,
-  listLoginMethods,
-} from '#account-db';
+import { clearExpiredSessions, getAccountDb } from '#account-db';
 import { config } from '#load-config';
 import {
   getUserByUsername,
@@ -103,12 +100,26 @@ async function setupOpenIdClient(configParameter) {
     client_secret: configParameter.client_secret,
     redirect_uri: new URL(
       '/openid/callback',
-      configParameter.server_hostname,
+      resolveServerHostname(configParameter.server_hostname),
     ).toString(),
     validate_id_token: true,
   });
 
   return client;
+}
+
+// The first OpenID login creates the server owner, so on a server that has a
+// password it must supply it. This reads the auth table directly because
+// listLoginMethods() hides the password method when OpenID is enforced.
+export function firstOpenIdLoginNeedsPassword(): boolean {
+  const accountDb = getAccountDb();
+  const { namedUsers } = accountDb.first(
+    "SELECT count(*) AS namedUsers FROM users WHERE user_name <> ''",
+  );
+  return (
+    namedUsers === 0 &&
+    accountDb.first("SELECT 1 FROM auth WHERE method = 'password'") != null
+  );
 }
 
 // Reads the stored OpenID settings (a row of the `auth` table) and connects to
@@ -158,19 +169,11 @@ export async function loginWithOpenIdSetup(
 
   const accountDb = getAccountDb();
 
-  const { countUsersWithUserName } = accountDb.first(
-    'SELECT count(*) as countUsersWithUserName FROM users WHERE user_name <> ?',
-    [''],
-  );
-  if (countUsersWithUserName === 0) {
-    const methods = listLoginMethods();
-    if (methods.some(authMethod => authMethod.method === 'password')) {
-      const valid = await checkPassword(firstTimeLoginPassword);
-
-      if (!valid) {
-        return { error: 'invalid-password' };
-      }
-    }
+  if (
+    firstOpenIdLoginNeedsPassword() &&
+    !(await checkPassword(firstTimeLoginPassword))
+  ) {
+    return { error: 'invalid-password' };
   }
 
   const { error, client } = await connectToProvider(
@@ -207,7 +210,69 @@ export async function loginWithOpenIdSetup(
   return { url };
 }
 
-export async function loginWithOpenIdFinalize(body) {
+// A browser can request the same callback twice: on Android, a sign-in that
+// started in the mobile app is handed to an installed copy of the web app,
+// which requests it again a moment after the browser did. The provider's code
+// works only once, so one repeat within ten seconds gets the first answer.
+//
+// That answer carries a session token, so only one repeat is answered, and
+// only when it comes from the same client address as the first request. This
+// stops a replay from another network by someone who saw the callback URL in
+// time (for example in proxy logs). It cannot tell apart clients that share an
+// address, such as another app on the same device or the same NAT, and it is
+// only as good as the `trustedProxies` setting that decides the address.
+// The address a repeated callback has to match. Node reports an IPv4 client
+// on a dual-stack socket as `::ffff:1.2.3.4`, so compare the plain form.
+// A loopback address usually means an untrusted proxy on the same host, which
+// makes every client look the same, so no repeat is answered for it.
+export function callbackClientAddress(ip: string | undefined) {
+  if (!ip || !ipaddr.isValid(ip)) {
+    return undefined;
+  }
+  const address = ipaddr.process(ip);
+  return address.range() === 'loopback' ? undefined : address.toString();
+}
+
+const REPEAT_WINDOW_MS = 10 * 1000;
+
+type RecentCallback = {
+  result: ReturnType<typeof finalizeOpenIdLogin>;
+  client: string | undefined;
+  repeated: boolean;
+};
+
+const recentCallbacks = new Map<string, RecentCallback>();
+
+export function loginWithOpenIdFinalize(
+  body,
+  client?: string,
+): Promise<{ error?: string; url?: string }> {
+  if (typeof body.code !== 'string' || typeof body.state !== 'string') {
+    return finalizeOpenIdLogin(body);
+  }
+  const key = `${body.state} ${body.code}`;
+  const recent = recentCallbacks.get(key);
+  if (recent) {
+    if (recent.repeated || !client || recent.client !== client) {
+      return Promise.resolve({ error: 'invalid-or-expired-state' });
+    }
+    recent.repeated = true;
+    return recent.result;
+  }
+
+  const result = finalizeOpenIdLogin(body);
+  const entry: RecentCallback = { result, client, repeated: false };
+  recentCallbacks.set(key, entry);
+  // Not a later attempt's entry, made after this one failed.
+  const forget = () =>
+    recentCallbacks.get(key) === entry && recentCallbacks.delete(key);
+  setTimeout(forget, REPEAT_WINDOW_MS).unref();
+  // Only a sign-in that worked needs repeating.
+  result.then(({ error }) => error && forget(), forget);
+  return result;
+}
+
+async function finalizeOpenIdLogin(body) {
   if (!body.code) {
     return { error: 'missing-authorization-code' };
   }
@@ -375,13 +440,44 @@ export function getServerHostname() {
   if (auth && auth.extra_data) {
     try {
       const openIdConfig = JSON.parse(auth.extra_data);
-      return openIdConfig.server_hostname;
+      return resolveServerHostname(openIdConfig.server_hostname);
     } catch (error) {
       console.error('Error parsing OpenID configuration');
       debugSensitive('Error parsing OpenID configuration: %O', error);
     }
   }
   return null;
+}
+
+let hasWarnedAboutServerHostname = false;
+
+// ACTUAL_OPENID_SERVER_HOSTNAME (or openId.server_hostname in config.json)
+// wins over the URL saved when OpenID was set up, so the public URL can still
+// be changed after setting OpenID up from the UI.
+function resolveServerHostname(savedHostname: string | undefined) {
+  const configuredHostname = config.get('openId.server_hostname');
+  if (!configuredHostname) {
+    return savedHostname;
+  }
+  if (isHttpUrl(configuredHostname)) {
+    return configuredHostname;
+  }
+  if (!hasWarnedAboutServerHostname) {
+    hasWarnedAboutServerHostname = true;
+    console.warn(
+      'Ignoring the OpenID server hostname setting (ACTUAL_OPENID_SERVER_HOSTNAME): it must be a full URL such as https://actual.example.com',
+    );
+  }
+  return savedHostname;
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export function isValidRedirectUrl(url: string | undefined): url is string {
