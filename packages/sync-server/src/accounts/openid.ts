@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import createDebug from 'debug';
+import ipaddr from 'ipaddr.js';
 import { custom, generators, Issuer } from 'openid-client';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -214,10 +215,24 @@ export async function loginWithOpenIdSetup(
 // which requests it again a moment after the browser did. The provider's code
 // works only once, so one repeat within ten seconds gets the first answer.
 //
-// That answer carries a session token, so the repeat must come from the same
-// client address as the first request, and only one repeat is answered.
-// Anyone else who learns the callback URL in time (from proxy logs, or an app
-// that receives the same link) gets an error instead of the token.
+// That answer carries a session token, so only one repeat is answered, and
+// only when it comes from the same client address as the first request. This
+// stops a replay from another network by someone who saw the callback URL in
+// time (for example in proxy logs). It cannot tell apart clients that share an
+// address, such as another app on the same device or the same NAT, and it is
+// only as good as the `trustedProxies` setting that decides the address.
+// The address a repeated callback has to match. Node reports an IPv4 client
+// on a dual-stack socket as `::ffff:1.2.3.4`, so compare the plain form.
+// A loopback address usually means an untrusted proxy on the same host, which
+// makes every client look the same, so no repeat is answered for it.
+export function callbackClientAddress(ip: string | undefined) {
+  if (!ip || !ipaddr.isValid(ip)) {
+    return undefined;
+  }
+  const address = ipaddr.process(ip);
+  return address.range() === 'loopback' ? undefined : address.toString();
+}
+
 const REPEAT_WINDOW_MS = 10 * 1000;
 
 type RecentCallback = {

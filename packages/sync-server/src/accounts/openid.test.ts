@@ -8,6 +8,7 @@ import { config } from '#load-config';
 import { insertUser } from '#services/user-service';
 
 import {
+  callbackClientAddress,
   firstOpenIdLoginNeedsPassword,
   isValidRedirectUrl,
   loginWithOpenIdFinalize,
@@ -150,6 +151,70 @@ it('does not hand the session to a repeat from another client', async () => {
   // A refused repeat does not use up the one the first client may still make.
   expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual(first);
   expect(provider.callback).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a repeat from another client while the first is in flight', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+  const body = { code: 'one-time-code', state };
+
+  const [first, other] = await Promise.all([
+    loginWithOpenIdFinalize(body, '203.0.113.7'),
+    loginWithOpenIdFinalize(body, '198.51.100.9'),
+  ]);
+
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+  expect(other).toEqual({ error: 'invalid-or-expired-state' });
+});
+
+it('does not keep a failed callback for a repeat', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  const body = { code: 'one-time-code', state };
+  provider.callback.mockRejectedValue(new Error('bad code'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  const first = await loginWithOpenIdFinalize(body, '203.0.113.7');
+  expect(first.error).toBeTruthy();
+  // The state is used up, so the repeat fails too instead of reusing anything.
+  expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+  log.mockRestore();
+});
+
+it('forgets a callback after ten seconds', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  try {
+    const start = await loginWithOpenIdSetup('https://actual.example');
+    const state = new URL(start.url ?? '').searchParams.get('state');
+    insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+    const body = { code: 'one-time-code', state };
+
+    await loginWithOpenIdFinalize(body, '203.0.113.7');
+    vi.advanceTimersByTime(10 * 1000);
+    expect(await loginWithOpenIdFinalize(body, '203.0.113.7')).toEqual({
+      error: 'invalid-or-expired-state',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe('callbackClientAddress', () => {
+  it('compares IPv4 clients in their plain form', () => {
+    expect(callbackClientAddress('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(callbackClientAddress('2001:db8::1')).toBe('2001:db8::1');
+  });
+
+  it('gives no address that a repeat could match for loopback or junk', () => {
+    expect(callbackClientAddress('127.0.0.1')).toBeUndefined();
+    expect(callbackClientAddress('::ffff:127.0.0.1')).toBeUndefined();
+    expect(callbackClientAddress('::1')).toBeUndefined();
+    expect(callbackClientAddress('not-an-ip')).toBeUndefined();
+    expect(callbackClientAddress(undefined)).toBeUndefined();
+  });
 });
 
 describe('first OpenID login on a server that has a password', () => {

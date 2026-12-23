@@ -1,9 +1,12 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
-import ipaddr from 'ipaddr.js';
 
 import { disableOpenID, enableOpenID, isAdmin } from './account-db';
-import { isValidRedirectUrl, loginWithOpenIdFinalize } from './accounts/openid';
+import {
+  callbackClientAddress,
+  isValidRedirectUrl,
+  loginWithOpenIdFinalize,
+} from './accounts/openid';
 import { checkPassword } from './accounts/password';
 import * as UserService from './services/user-service';
 import {
@@ -100,7 +103,7 @@ app.post('/config', openIdConfigRateLimiter, async (req, res) => {
 app.get('/callback', async (req, res) => {
   const { error, url } = await loginWithOpenIdFinalize(
     req.query,
-    clientAddress(req.ip),
+    callbackClientAddress(req.ip),
   );
 
   if (error) {
@@ -115,11 +118,5 @@ app.get('/callback', async (req, res) => {
 
   res.redirect(url);
 });
-
-// Node reports an IPv4 client on a dual-stack socket as `::ffff:1.2.3.4`;
-// compare the plain form so the same client matches either way.
-function clientAddress(ip: string | undefined) {
-  return ip && ipaddr.isValid(ip) ? ipaddr.process(ip).toString() : ip;
-}
 
 app.use(errorMiddleware);
