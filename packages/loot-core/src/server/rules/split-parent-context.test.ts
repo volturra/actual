@@ -73,6 +73,7 @@ describe('split parent formula context', () => {
       subtransactions: [{ amount: -2550 }, { amount: -450 }],
     });
     const finalized = await finalizeTransactionForRules(result);
+    expect(finalized.subtransactions).toHaveLength(2);
     for (const transaction of [
       finalized,
       ...(finalized.subtransactions ?? []),

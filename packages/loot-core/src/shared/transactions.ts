@@ -489,6 +489,6 @@ export function makeAsNonChildTransactions(
       ...(!deleteParentTransaction ? [updatedParentTransaction] : []),
       ...nonChildTransactionsToUpdate,
     ],
-    deleted: [...(deleteParentTransaction ? [updatedParentTransaction] : [])],
+    deleted: deleteParentTransaction ? [updatedParentTransaction] : [],
   };
 }

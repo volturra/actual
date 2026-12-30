@@ -1,4 +1,3 @@
-// oxlint-disable typescript-paths/absolute-parent-import
 import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 

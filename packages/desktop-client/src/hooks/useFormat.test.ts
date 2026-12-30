@@ -20,6 +20,7 @@ function renderWithCurrency(defaultCurrencyCode: string) {
   store.dispatch(mergeSyncedPrefs({ defaultCurrencyCode }));
   return renderHook(() => useFormat(), {
     wrapper: ({ children }: { children: ReactNode }) =>
+      // oxlint-disable-next-line react/no-children-prop -- a .ts file has no JSX
       createElement(TestProviders, { queryClient, store, children }),
   });
 }
@@ -32,5 +33,13 @@ describe('useFormat', () => {
     expect(format.forEdit(150000)).toBe('1,500');
     expect(format.fromEdit('1500')).toBe(150000);
     expect(format.fromEdit(format.forEdit(150050))).toBe(150050);
+  });
+
+  it('totals a sum instead of joining its digits', () => {
+    const format = renderWithCurrency('USD').result.current;
+
+    expect(format.fromEdit('50+25')).toBe(7500);
+    expect(format.fromEdit('=50+25')).toBe(7500);
+    expect(format.fromEdit('-(10+5)')).toBe(-1500);
   });
 });

@@ -339,7 +339,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },
@@ -362,7 +362,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             timeFrame: {
@@ -806,6 +806,7 @@ function CalendarWithHeader({
   format,
 }: CalendarWithHeaderProps) {
   const { t } = useTranslation();
+  const locale = useLocale();
 
   return (
     <View
@@ -818,7 +819,7 @@ function CalendarWithHeader({
       }}
       onClick={() =>
         onApplyFilter({
-          conditions: [...conditions.filter(f => f.field !== 'date')],
+          conditions: conditions.filter(f => f.field !== 'date'),
           conditionsOp,
           id: [],
         })
@@ -861,7 +862,7 @@ function CalendarWithHeader({
             });
           }}
         >
-          {formatDate(calendar.start, 'MMMM yyyy')}
+          {formatDate(calendar.start, 'LLLL yyyy', { locale })}
         </Button>
         <View
           style={{ display: 'grid', gridTemplateColumns: '16px 1fr', gap: 2 }}
@@ -928,7 +929,7 @@ function CalendarWithHeader({
               });
             } else {
               onApplyFilter({
-                conditions: [...conditions.filter(f => f.field !== 'date')],
+                conditions: conditions.filter(f => f.field !== 'date'),
                 conditionsOp: 'and',
                 id: [],
               });

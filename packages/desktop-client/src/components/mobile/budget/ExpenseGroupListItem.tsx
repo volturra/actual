@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import type { ComponentPropsWithoutRef } from 'react';
 import { GridListItem } from 'react-aria-components';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { Card } from '@actual-app/components/card';
@@ -18,6 +19,7 @@ import type {
 } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
@@ -26,6 +28,7 @@ import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
 import { AmountAutoTextSize } from './AmountAutoTextSize';
 import { useBudgetMonth, useBudgetMonthRef } from './BudgetMonthContext';
+import { BudgetNoteIcon } from './BudgetNoteIcon';
 import { getColumnWidth, ROW_HEIGHT } from './BudgetTable';
 import { ExpenseCategoryList } from './ExpenseCategoryList';
 import { GroupBudgetCell } from './GroupBudgetCell';
@@ -187,6 +190,9 @@ function ExpenseGroupName({
   show3Columns,
 }: ExpenseGroupNameProps) {
   const monthRef = useBudgetMonthRef();
+  const { t } = useTranslation();
+  const notes = useBudgetNote(group.id);
+  const hasNotes = Boolean(notes?.trim());
   const sidebarColumnWidth = getColumnWidth({
     show3Columns,
     isSidebar: true,
@@ -237,9 +243,15 @@ function ExpenseGroupName({
       <Button
         variant="bare"
         style={{
-          maxWidth: sidebarColumnWidth,
+          width: sidebarColumnWidth,
+          justifyContent: 'flex-start',
         }}
         onPress={() => onEditCategoryGroup(group.id, monthRef.current)}
+        aria-label={
+          hasNotes
+            ? t('{{categoryName}} (has notes)', { categoryName: group.name })
+            : group.name
+        }
       >
         <View
           style={{
@@ -252,6 +264,8 @@ function ExpenseGroupName({
             style={{
               ...styles.lineClamp(2),
               width: sidebarColumnWidth,
+              minWidth: 0,
+              flexShrink: 1,
               textAlign: 'left',
               ...styles.smallText,
               fontWeight: '500',
@@ -260,6 +274,7 @@ function ExpenseGroupName({
           >
             {group.name}
           </Text>
+          {hasNotes && <BudgetNoteIcon marginLeft={3} />}
           <SvgCheveronRight
             style={{ flexShrink: 0, color: theme.tableTextSubdued }}
             width={14}

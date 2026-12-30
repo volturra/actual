@@ -170,7 +170,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
           formula,
           queries,
@@ -201,7 +201,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             formula,
             queries,
             fontSizeMode,

@@ -7,10 +7,10 @@ import type { Mock } from 'vitest';
 
 import { addItems } from '#contextmenu/contextMenuSlice';
 import type { ContextMenuItem } from '#contextmenu/types';
-import { useRefEventListener } from '#hooks/useRefEventListener';
 import { useDispatch } from '#redux';
 
 import { useContextMenu } from './useContextMenu';
+import { useRefEventListener } from './useRefEventListener';
 
 // Mock dependencies
 vi.mock('#redux', () => ({
@@ -18,7 +18,7 @@ vi.mock('#redux', () => ({
   useSelector: vi.fn(),
 }));
 
-vi.mock('#hooks/useRefEventListener', () => ({
+vi.mock('./useRefEventListener', () => ({
   useRefEventListener: vi.fn(),
 }));
 

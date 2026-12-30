@@ -1224,7 +1224,8 @@ export function compileQuery(
     throw e;
   }
 
-  for (const dependency of [...state.dependencies]) {
+  // A snapshot, because the loop appends to the list it reads
+  for (const dependency of state.dependencies.slice()) {
     for (const extra of tableDependencies(dependency)) {
       if (!state.dependencies.includes(extra)) {
         state.dependencies.push(extra);

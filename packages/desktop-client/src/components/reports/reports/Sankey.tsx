@@ -1023,7 +1023,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             mode: graphMode,
@@ -1067,7 +1067,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },

@@ -245,7 +245,7 @@ describe('ActionableGridListItem haptics', () => {
     );
     const onDrag = [...dragHandlers.values()][0];
     function drag(mx: number, first = false, active = true) {
-      void act(() =>
+      act(() =>
         onDrag({
           active,
           first,
