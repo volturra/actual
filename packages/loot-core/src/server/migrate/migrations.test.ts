@@ -284,6 +284,9 @@ describe('Migrations', () => {
       const name = (await getMigrationList(getMigrationsDir())).find(
         m => getMigrationId(m) === dropStatsId,
       );
+      if (!name) {
+        throw new Error('The planner stats migration is missing');
+      }
       await unapplyDropStats();
       await applyMigration(getDb(), name, getMigrationsDir());
 

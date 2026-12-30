@@ -20,7 +20,8 @@ function renderWithCurrency(defaultCurrencyCode: string) {
   store.dispatch(mergeSyncedPrefs({ defaultCurrencyCode }));
   return renderHook(() => useFormat(), {
     wrapper: ({ children }: { children: ReactNode }) =>
-      createElement(TestProviders, { queryClient, store }, children),
+      // oxlint-disable-next-line react/no-children-prop -- a .ts file has no JSX
+      createElement(TestProviders, { queryClient, store, children }),
   });
 }
 

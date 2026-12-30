@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react';
+
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +11,17 @@ import {
 import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
 import { AmountInput } from './AmountInput';
+
+// The fork's useFormat reads its prefs from the store
+function renderWithStore(element: ReactElement) {
+  const queryClient = createTestQueryClient();
+  const store = configureTestAppStore({ queryClient });
+  return render(
+    <TestProviders queryClient={queryClient} store={store}>
+      {element}
+    </TestProviders>,
+  );
+}
 
 describe('AmountInput', () => {
   it('keeps a hidden fraction until the text is edited', () => {
@@ -62,7 +75,7 @@ describe('AmountInput', () => {
   ])('reads $typed with either sign', ({ typed, negative, positive }) => {
     const enter = (zeroSign: '-' | '+') => {
       const onUpdate = vi.fn();
-      const { unmount } = render(
+      const { unmount } = renderWithStore(
         <AmountInput value={0} zeroSign={zeroSign} onUpdate={onUpdate} />,
       );
       const input = screen.getByRole('textbox');
@@ -81,7 +94,7 @@ describe('AmountInput', () => {
     'keeps a fixed sign when %s is typed',
     typed => {
       const onUpdate = vi.fn();
-      render(<AmountInput value={0} sign="+" onUpdate={onUpdate} />);
+      renderWithStore(<AmountInput value={0} sign="+" onUpdate={onUpdate} />);
       const input = screen.getByRole('textbox');
 
       fireEvent.focus(input);
