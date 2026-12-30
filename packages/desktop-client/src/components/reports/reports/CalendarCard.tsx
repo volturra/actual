@@ -32,6 +32,7 @@ import { useMonthNameFormatFit } from '#components/reports/useMonthNameFormatFit
 import { useReport } from '#components/reports/useReport';
 import { useFormat } from '#hooks/useFormat';
 import type { FormatType } from '#hooks/useFormat';
+import { useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { useResizeObserver } from '#hooks/useResizeObserver';
 import { getLatestTransaction } from '#reports';
@@ -125,7 +126,7 @@ export function CalendarCard({
   useEffect(() => {
     if (data) {
       setMonthNameFormats(
-        Array(data.calendarData.length).map(() => 'MMMM yyyy'),
+        Array(data.calendarData.length).map(() => 'LLLL yyyy'),
       );
     } else {
       setMonthNameFormats([]);
@@ -138,7 +139,7 @@ export function CalendarCard({
   const selectedMonthNameFormat = monthNameFormats.reduce(
     (shortest, monthFormat) =>
       shortest.length <= monthFormat.length ? shortest : monthFormat,
-    'MMMM yyyy',
+    'LLLL yyyy',
   );
 
   const calendarLenSize = useMemo(() => {
@@ -332,16 +333,26 @@ function CalendarCardInner({
   format,
 }: CalendarCardInnerProps) {
   const { t } = useTranslation();
+  const locale = useLocale();
   const { monthNameVisible, monthNameRef, setFormatSizeContainer } =
     useMonthNameFormatFit(index, setMonthNameFormats);
 
   const navigate = useNavigate();
 
   const monthFormats = [
-    { format: 'MMMM yyyy', text: formatDate(calendar.start, 'MMMM yyyy') },
-    { format: 'MMM yyyy', text: formatDate(calendar.start, 'MMM yyyy') },
-    { format: 'MMM yy', text: formatDate(calendar.start, 'MMM yy') },
-    { format: 'MMM', text: formatDate(calendar.start, 'MMM') },
+    {
+      format: 'LLLL yyyy',
+      text: formatDate(calendar.start, 'LLLL yyyy', { locale }),
+    },
+    {
+      format: 'LLL yyyy',
+      text: formatDate(calendar.start, 'LLL yyyy', { locale }),
+    },
+    {
+      format: 'LLL yy',
+      text: formatDate(calendar.start, 'LLL yy', { locale }),
+    },
+    { format: 'LLL', text: formatDate(calendar.start, 'LLL', { locale }) },
     { format: '', text: '' },
   ];
 
@@ -387,7 +398,7 @@ function CalendarCardInner({
             }}
           >
             {selectedMonthNameFormat &&
-              formatDate(calendar.start, selectedMonthNameFormat)}
+              formatDate(calendar.start, selectedMonthNameFormat, { locale })}
           </Button>
         </View>
         <View

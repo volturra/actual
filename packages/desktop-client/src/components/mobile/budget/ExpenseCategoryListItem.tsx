@@ -15,6 +15,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
 import { useCategoriesById } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
@@ -28,6 +29,7 @@ import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 import { BalanceCell } from './BalanceCell';
 import { BudgetCell } from './BudgetCell';
 import { useBudgetMonth, useBudgetMonthRef } from './BudgetMonthContext';
+import { BudgetNoteIcon } from './BudgetNoteIcon';
 import { getColumnWidth, ROW_HEIGHT } from './BudgetTable';
 import { SpentCell } from './SpentCell';
 
@@ -47,11 +49,15 @@ function ExpenseCategoryName({
     show3Columns,
     isSidebar: true,
   });
+  const categoryNotes = useBudgetNote(category.id);
+  const hasCategoryNotes = Boolean(categoryNotes?.trim());
+  const { t } = useTranslation();
 
   return (
     <View
       style={{
         flex: 1,
+        minWidth: 0,
         justifyContent: 'center',
         alignItems: 'flex-start',
       }}
@@ -70,9 +76,15 @@ function ExpenseCategoryName({
       <Button
         variant="bare"
         style={{
-          maxWidth: sidebarColumnWidth,
+          width: sidebarColumnWidth,
+          justifyContent: 'flex-start',
         }}
         onPress={() => onEditCategory?.(category.id, monthRef.current)}
+        aria-label={
+          hasCategoryNotes
+            ? t('{{categoryName}} (has notes)', { categoryName: category.name })
+            : category.name
+        }
       >
         <View
           style={{
@@ -85,6 +97,8 @@ function ExpenseCategoryName({
             style={{
               ...styles.lineClamp(2),
               width: sidebarColumnWidth,
+              minWidth: 0,
+              flexShrink: 1,
               textAlign: 'left',
               ...styles.smallText,
             }}
@@ -92,6 +106,7 @@ function ExpenseCategoryName({
           >
             {category.name}
           </Text>
+          {hasCategoryNotes && <BudgetNoteIcon marginLeft={3} />}
           <SvgCheveronRight
             style={{ flexShrink: 0, color: theme.tableTextSubdued }}
             width={14}

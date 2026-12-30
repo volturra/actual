@@ -100,7 +100,7 @@ export function SplitsExpandedProvider({
     (state: SplitState, action: Actions): SplitState => {
       switch (action.type) {
         case 'toggle-split': {
-          const ids = new Set([...state.ids]);
+          const ids = new Set(state.ids);
           const { id } = action;
           if (ids.has(id)) {
             ids.delete(id);
@@ -110,7 +110,7 @@ export function SplitsExpandedProvider({
           return { ...state, ids };
         }
         case 'open-split': {
-          const ids = new Set([...state.ids]);
+          const ids = new Set(state.ids);
           const { id } = action;
           if (state.mode === 'collapse') {
             ids.delete(id);
@@ -120,7 +120,7 @@ export function SplitsExpandedProvider({
           return { ...state, ids };
         }
         case 'close-splits': {
-          const ids = new Set([...state.ids]);
+          const ids = new Set(state.ids);
           action.ids.forEach(id => {
             if (state.mode === 'collapse') {
               ids.add(id);

@@ -18,6 +18,7 @@ import type {
 } from '@actual-app/core/types/models';
 import { AutoTextSize } from 'auto-text-size';
 
+import { BudgetNotesProvider } from '#components/mobile/budget/BudgetNotesProvider';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -377,20 +378,22 @@ export function BudgetTable({
             paddingBottom: MOBILE_NAV_HEIGHT,
           }}
         >
-          <SchedulesProvider query={schedulesQuery}>
-            <BudgetMonthProvider month={month}>
-              <BudgetGroups
-                type={budgetType}
-                categoryGroups={categoryGroups}
-                showBudgetedColumn={!showSpentColumn}
-                show3Columns={show3Columns}
-                showHiddenCategories={showHiddenCategories}
-                onEditCategoryGroup={onEditCategoryGroup}
-                onEditCategory={onEditCategory}
-                onBudgetAction={onBudgetAction}
-              />
-            </BudgetMonthProvider>
-          </SchedulesProvider>
+          <BudgetNotesProvider categoryGroups={categoryGroups} month={month}>
+            <SchedulesProvider query={schedulesQuery}>
+              <BudgetMonthProvider month={month}>
+                <BudgetGroups
+                  type={budgetType}
+                  categoryGroups={categoryGroups}
+                  showBudgetedColumn={!showSpentColumn}
+                  show3Columns={show3Columns}
+                  showHiddenCategories={showHiddenCategories}
+                  onEditCategoryGroup={onEditCategoryGroup}
+                  onEditCategory={onEditCategory}
+                  onBudgetAction={onBudgetAction}
+                />
+              </BudgetMonthProvider>
+            </SchedulesProvider>
+          </BudgetNotesProvider>
         </View>
       </PullToRefresh>
     </>

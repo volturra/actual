@@ -16,6 +16,7 @@ import {
 } from '#components/budget/GoalProgressRing';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useFormat } from '#hooks/useFormat';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import type { Binding } from '#spreadsheet';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
@@ -71,6 +72,7 @@ export function BalanceCell({
       : envelopeBudget.catCarryover(category.id);
 
   const format = useFormat();
+  const privacyMode = usePrivacyMode();
 
   return (
     <BalanceWithCarryover
@@ -88,6 +90,13 @@ export function BalanceCell({
     >
       {({ type, value, className: defaultClassName }, ringProgress) => {
         const hasRing = ringProgress != null;
+        let buttonLabel = ariaLabel;
+        if (ariaLabel && !privacyMode) {
+          const labelValues = { amount: format(value, type), label: ariaLabel };
+          buttonLabel = category.is_income
+            ? t('Received {{amount}}, {{label}}', labelValues)
+            : t('Balance {{amount}}, {{label}}', labelValues);
+        }
         const amount = (
           <PrivacyFilter>
             <AmountAutoTextSize
@@ -121,12 +130,12 @@ export function BalanceCell({
             }}
             onPress={onPress}
             aria-label={
-              hasRing && ariaLabel
+              hasRing && buttonLabel
                 ? t('{{label}}, {{status}}', {
-                    label: ariaLabel,
+                    label: buttonLabel,
                     status: getGoalRingLabel(ringProgress, t),
                   })
-                : ariaLabel
+                : buttonLabel
             }
           >
             {hasRing ? (

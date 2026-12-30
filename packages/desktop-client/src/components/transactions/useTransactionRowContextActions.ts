@@ -14,6 +14,7 @@ import { useContextMenu } from '#hooks/useContextMenu';
 import { useSelectedItems } from '#hooks/useSelected';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { getSkipScheduleLabel } from '#util/schedule';
 
 type TransactionRowContextMenuProps = {
   rowRef: RefObject<HTMLElement | null>;
@@ -50,7 +51,7 @@ export function useTransactionRowContextActions({
   // Only the schedules are read during render: they come from the table's
   // shared cache, so a selection change costs each row O(1). Everything that
   // depends on the selection is computed when the menu opens.
-  const { schedules } = useCachedSchedules();
+  const { schedules, statuses } = useCachedSchedules();
 
   function getSelectedIds(): TransactionEntity['id'][] {
     const ids =
@@ -120,7 +121,7 @@ export function useTransactionRowContextActions({
         },
         {
           name: 'skip',
-          text: t('Skip next scheduled date'),
+          text: getSkipScheduleLabel(selectedIds, selectedSchedules, statuses),
           onClick: () => onScheduleAction('skip', selectedIds),
           hidden: !canBeSkipped,
         },
