@@ -247,7 +247,10 @@ describe('mobile BudgetTable', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: `Open budget menu for ${groceries.name} category`,
+        name: new RegExp(
+          `open budget menu for ${groceries.name} category$`,
+          'i',
+        ),
       }),
     );
     expect(lastModal(store)).toMatchObject({
@@ -257,7 +260,10 @@ describe('mobile BudgetTable', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: `Open balance menu for ${groceries.name} category`,
+        name: new RegExp(
+          `open balance menu for ${groceries.name} category$`,
+          'i',
+        ),
       }),
     );
     const balanceMenu = lastModal(store);
@@ -294,7 +300,7 @@ describe('mobile BudgetTable', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: `Open balance menu for ${salary.name} category`,
+        name: new RegExp(`open balance menu for ${salary.name} category$`, 'i'),
       }),
     );
     const incomeMenu = lastModal(store);

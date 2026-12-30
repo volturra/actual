@@ -211,27 +211,23 @@ describe('Migrations', () => {
 
     test('a new budget carries no planner stats', async () => {
       // Earlier migrations run ANALYZE on the empty tables
-      await migrate(db.getDatabase());
+      await migrate(getDb());
 
       expect(await statTables()).toEqual([]);
-      expect(await getAppliedMigrations(db.getDatabase())).toContain(
-        dropStatsId,
-      );
+      expect(await getAppliedMigrations(getDb())).toContain(dropStatsId);
     });
 
     test('drops stats an existing budget already has', async () => {
-      await migrate(db.getDatabase());
+      await migrate(getDb());
       await unapplyDropStats();
       await db.insertCategoryGroup({ id: 'group1', name: 'group1' });
       db.execQuery('ANALYZE');
       expect(await statTables()).toContain('sqlite_stat1');
 
-      await migrate(db.getDatabase());
+      await migrate(getDb());
 
       expect(await statTables()).toEqual([]);
-      expect(await getAppliedMigrations(db.getDatabase())).toContain(
-        dropStatsId,
-      );
+      expect(await getAppliedMigrations(getDb())).toContain(dropStatsId);
     });
 
     test('the open connection plans as if the file were opened afresh', async () => {
@@ -248,7 +244,7 @@ describe('Migrations', () => {
           .runQuery<{ detail: string }>(database, query, [], true)
           .map(row => row.detail);
 
-      await migrate(db.getDatabase());
+      await migrate(getDb());
       await unapplyDropStats();
       // The stats old budgets carry, loaded into this connection
       db.execQuery(`
@@ -259,9 +255,9 @@ describe('Migrations', () => {
           ('category_mapping', 'sqlite_autoindex_category_mapping_1', '7 1');
         ANALYZE sqlite_master;
       `);
-      const stalePlan = planOf(db.getDatabase());
+      const stalePlan = planOf(getDb());
 
-      await migrate(db.getDatabase());
+      await migrate(getDb());
 
       // A connection that never loaded any stats, on the same schema
       const fresh = await sqlite.openDatabase(':memory:');
@@ -275,27 +271,25 @@ describe('Migrations', () => {
       sqlite.closeDatabase(fresh);
 
       expect(freshPlan).not.toEqual(stalePlan);
-      expect(planOf(db.getDatabase())).toEqual(freshPlan);
+      expect(planOf(getDb())).toEqual(freshPlan);
     });
 
     test('runs on a budget without stat tables, and runs again cleanly', async () => {
-      await migrate(db.getDatabase());
+      await migrate(getDb());
       await unapplyDropStats();
       expect(await statTables()).toEqual([]);
 
-      await migrate(db.getDatabase());
+      await migrate(getDb());
       // Apply it a second time, as a renumbered or re-run migration would
       const name = (await getMigrationList(getMigrationsDir())).find(
         m => getMigrationId(m) === dropStatsId,
       );
       await unapplyDropStats();
-      await applyMigration(db.getDatabase(), name, getMigrationsDir());
+      await applyMigration(getDb(), name, getMigrationsDir());
 
       expect(await statTables()).toEqual([]);
       expect(
-        (await getAppliedMigrations(db.getDatabase())).filter(
-          id => id === dropStatsId,
-        ),
+        (await getAppliedMigrations(getDb())).filter(id => id === dropStatsId),
       ).toEqual([dropStatsId]);
     });
   });

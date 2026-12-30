@@ -137,8 +137,13 @@ describe('makeQuery', () => {
       const days = [
         ...monthUtils.dayRangeInclusive('2022-11-01', '2025-02-28'),
         // Out-of-range days and months that the API can still store
-        ...['2023-01-00', '2023-02-31', '2023-12-32', '2023-13-05'],
-        ...['2024-00-00', '2024-02-30', '2024-99-99'],
+        '2023-01-00',
+        '2023-02-31',
+        '2023-12-32',
+        '2023-13-05',
+        '2024-00-00',
+        '2024-02-30',
+        '2024-99-99',
       ];
       for (const startDate of dateEdges) {
         for (const endDate of dateEdges) {

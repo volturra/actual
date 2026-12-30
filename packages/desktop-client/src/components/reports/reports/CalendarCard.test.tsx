@@ -56,10 +56,10 @@ vi.mock('#components/reports/useReport', () => ({
 
 // Rendered widths, in px, of each candidate month name format.
 const formatWidths: Record<string, number> = {
-  'MMMM yyyy': 120,
-  'MMM yyyy': 80,
-  'MMM yy': 60,
-  MMM: 40,
+  'LLLL yyyy': 120,
+  'LLL yyyy': 80,
+  'LLL yy': 60,
+  LLL: 40,
   '': 0,
 };
 
@@ -170,7 +170,7 @@ describe('CalendarCard', () => {
     reportMonthWidth(0, 50);
     monthRuns.clear();
 
-    // February fits the full name, but every month keeps showing 'MMM'.
+    // February fits the full name, but every month keeps showing 'LLL'.
     reportMonthWidth(1, 200);
 
     expect(monthNames()).toEqual(['Jan', 'Feb', 'Mar']);

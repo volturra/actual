@@ -20,7 +20,7 @@ function renderWithCurrency(defaultCurrencyCode: string) {
   store.dispatch(mergeSyncedPrefs({ defaultCurrencyCode }));
   return renderHook(() => useFormat(), {
     wrapper: ({ children }: { children: ReactNode }) =>
-      createElement(TestProviders, { queryClient, store, children }),
+      createElement(TestProviders, { queryClient, store }, children),
   });
 }
 
@@ -35,7 +35,7 @@ describe('useFormat', () => {
   });
 
   it('totals a sum instead of joining its digits', () => {
-    const format = renderHook(() => useFormat()).result.current;
+    const format = renderWithCurrency('USD').result.current;
 
     expect(format.fromEdit('50+25')).toBe(7500);
     expect(format.fromEdit('=50+25')).toBe(7500);

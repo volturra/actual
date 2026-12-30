@@ -8,6 +8,7 @@ import type {
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useSchedules } from '#hooks/useSchedules';
 import {
   configureTestAppStore,
@@ -71,7 +72,11 @@ describe('useTransactionRowContextActions', () => {
     const id = `preview/${schedule.id}/${date}`;
     render(
       <TestProviders store={store}>
-        <Row transaction={{ id, account: 'account-1', amount: -1000, date }} />
+        <SchedulesProvider>
+          <Row
+            transaction={{ id, account: 'account-1', amount: -1000, date }}
+          />
+        </SchedulesProvider>
       </TestProviders>,
     );
 
