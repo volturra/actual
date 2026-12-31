@@ -118,7 +118,7 @@ export function firstOpenIdLoginNeedsPassword(): boolean {
   );
   return (
     namedUsers === 0 &&
-    accountDb.first("SELECT 1 FROM auth WHERE method = 'password'") != null
+    accountDb.first("SELECT 1 FROM auth WHERE method = 'password'") !== null
   );
 }
 
@@ -331,7 +331,7 @@ async function finalizeOpenIdLogin(body) {
       userInfo.id ??
       userInfo.sub;
 
-    if (identity == null) {
+    if (identity === null || identity === undefined) {
       return { error: 'openid-grant-failed: no identification was found' };
     }
 
@@ -379,7 +379,7 @@ async function finalizeOpenIdLogin(body) {
               [identity],
             ) || {};
 
-          if (userIdFromDb == null) {
+          if (userIdFromDb === null || userIdFromDb === undefined) {
             throw new Error('openid-grant-failed');
           }
 

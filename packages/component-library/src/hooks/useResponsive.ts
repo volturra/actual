@@ -19,7 +19,7 @@ function readWindowSize() {
 }
 
 function onResize() {
-  if (resizeTimer != null) {
+  if (resizeTimer !== null) {
     clearTimeout(resizeTimer);
   }
   resizeTimer = setTimeout(() => {
@@ -41,7 +41,7 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
     if (listeners.size === 0) {
       window.removeEventListener('resize', onResize);
-      if (resizeTimer != null) {
+      if (resizeTimer !== null) {
         clearTimeout(resizeTimer);
         resizeTimer = null;
       }
