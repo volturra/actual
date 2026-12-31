@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { Fragment, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -36,7 +35,7 @@ export function CategorySelector({
   const { t } = useTranslation();
   const [uncheckedHidden, setUncheckedHidden] = useState(false);
   const filteredGroup = (categoryGroup: CategoryGroupEntity) => {
-    return categoryGroup.categories.filter(f => {
+    return (categoryGroup.categories ?? []).filter(f => {
       return showHiddenCategories || !f.hidden ? true : false;
     });
   };
@@ -48,7 +47,7 @@ export function CategorySelector({
 
   const selectedCategories =
     selectedCategoriesProp === undefined
-      ? categoryGroups.flatMap(cg => cg.categories)
+      ? categoryGroups.flatMap(cg => cg.categories ?? [])
       : selectedCategoriesProp;
 
   const selectedCategoryMap = selectedCategories.map(selected => selected.id);

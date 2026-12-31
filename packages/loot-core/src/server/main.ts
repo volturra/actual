@@ -257,7 +257,7 @@ export async function initApp(
       );
     } catch (e) {
       logger.log('Error loading key', e);
-      throw new Error('load-key-error');
+      throw new Error('load-key-error', { cause: e });
     }
   }
 
